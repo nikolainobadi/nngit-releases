@@ -40,7 +40,7 @@ Run repository commands from the repository you want to work in.
 | Command | What it does |
 | --- | --- |
 | `nngit new-git` | Initialize the current folder with a `.gitignore` and an initial commit, with optional GitHub repository creation. |
-| `nngit new-branch` | Create a branch from the current one after checking whether it is safe to branch from. |
+| `nngit new-branch` | Create a branch from the current one after checking whether it is safe to branch from. When name normalization changes your input, the report shows both the requested name and the name used. |
 | `nngit switch-branch` | Choose a local or remote branch, or find the worktree where it is already checked out. |
 | `nngit new-worktree` | Create a worktree for a new or existing branch under `.worktrees/`. |
 | `nngit new-commit` | Stage every change and generate a commit message for review. |
@@ -78,6 +78,16 @@ nngit new-commit --message "Fix branch selection"
 ```
 
 This also stages every change before committing.
+
+## Claude Code integration
+
+The `nn-git` plugin provides a reference skill for nngit's commands, flags, prompts, and safety checks. With the `nn-skills-marketplace` marketplace configured in Claude Code, install it with:
+
+```sh
+claude plugin install nn-git@nn-skills-marketplace
+```
+
+Use `/nn-git:new-branch [name or description]` to create a branch through nngit. With no argument, the shortcut derives a name from the work under discussion, asking for one if there is no context. If the default branch has unpushed commits, it asks whether to move them onto the new branch, push them first, or cancel.
 
 ## Releases
 

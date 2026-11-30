@@ -1,0 +1,68 @@
+---
+name: nn-git
+description: Reference for running the nngit CLI, covering each command's arguments and flags, the questions it asks and the flags that answer them, what it changes in git and on GitHub, and when it stops. Use when running, choosing, or troubleshooting an nngit command.
+---
+
+# nn-git
+
+How to run `nngit`, a git helper that wraps branching, publishing, committing, and undoing in safety checks. This skill covers what each command accepts, what it does, and when it stops. It does not cover how nngit's code is designed or written.
+
+## Before running anything
+
+- **Install:** `brew install nikolainobadi/nn/nngit`. If `nngit` isn't on the path, stop and tell the user to install it. Don't install it yourself.
+- **Version:** `nngit --version`. `nngit <command> --help` is the final word on a command's flags.
+- **Where to run:** every command except `new-git` works on the git repository that contains the current folder, and any folder inside its working tree (including a linked worktree) will do. `new-git` is the opposite: it must run in a folder that is not inside any repository.
+
+## Flags every command shares
+
+| Flag | Effect |
+| --- | --- |
+| `--non-interactive` | Never prompt. A question no flag answered stops the command. |
+| `--yes` | Approves every yes/no confirmation. It does not pick from a list or type a value, and it doesn't turn prompting off on its own. |
+| `NO_PROMPT` | Environment variable. Any non-empty value acts like `--non-interactive`. |
+
+Both flags work before or after the subcommand (`nngit --yes new-push` or `nngit new-push --yes`).
+
+**An agent's shell has no terminal, so every run is non-interactive** even without `--non-interactive`. Pass every value a command would ask for. A question left unanswered stops the command before it changes anything, with one of these messages:
+
+- `Missing required value for "<question>". Pass <flag>.`
+- `No selection made for "<question>". Pass <flag>.`
+- `Confirmation required for "<question>". Pass --yes.`
+
+Some questions have no flag, so they always stop a run without a terminal: picking from a list after `--select` (`discard`, `stop-tracking`, `undo`), the remote choice in `new-push`, and the existing-pull-request choice in `new-pr`. Each command's block names these. Without a terminal, nngit also never opens a browser and never moves the terminal to another folder; commands that would move it print `cd <path>` as the last line instead.
+
+## Commands marked [in-progress]
+
+`discard`, `new-branch`, `new-pr`, `new-push`, `stop-tracking`, `switch-branch`, `undo soft`, and `undo hard` stop before changing anything when a merge, rebase, cherry-pick, revert, or bisect is in progress: `A <operation> is in progress. Finish it or abort it, then run nngit <command> again.` No flag skips this. Tell the user rather than aborting their operation yourself.
+
+## Fetching
+
+These commands fetch every remote, with pruning, before deciding anything. A repository with no remotes skips the fetch.
+
+| Command | If the fetch fails |
+| --- | --- |
+| `new-branch`, `delete-branch`, `new-worktree` | Carries on with local refs and prints a notice |
+| `switch-branch` | Fetches only with `--fetch`; a failure prints a notice |
+| `new-push`, `new-pr` | Stops: `Couldn't fetch from the remote (<detail>)` |
+
+## After a command runs
+
+- **Follow-ups:** read the last lines of the output. They name what to run next, such as a `cd <path>` line, a `Restore with: git branch ...` line, or a `To redo: git reset ...` line.
+- **Failures:** most stops change nothing; each command's **Stops when** list says when a stop comes after something was already changed, and what is left behind.
+- **Exit codes:** a stop exits non-zero. Some runs exit 0 even though part of the work didn't happen, so read the output: a cancel choice (`new-branch`, `new-commit`, `new-pr`), branches that `delete-branch` skipped or couldn't delete, files `stop-tracking` or `discard --select` couldn't change, and a GitHub step that `new-git` skipped or that failed, or a push that `new-git` or `new-remote` couldn't finish.
+- **Output:** every command prints plain text. None has a machine-readable format.
+
+## Commands
+
+Read the reference for a command group completely before running any command in it. If a reference can't be read, say so and fall back on `nngit <command> --help`.
+
+| Group | Commands | Reference |
+| --- | --- | --- |
+| Branches and worktrees: create, switch, delete, and check out branches | `new-branch`, `switch-branch`, `delete-branch`, `new-worktree` | [references/branches.md](references/branches.md) |
+| Repositories, remotes, and pull requests: publish work to GitHub | `new-push`, `new-remote`, `new-pr`, `new-git` | [references/publishing.md](references/publishing.md) |
+| `undo` and uncommitted changes: discard, undo, untrack, and commit | `discard`, `undo soft`, `undo hard`, `stop-tracking`, `new-commit` | [references/changes.md](references/changes.md) |
+| Reports: read-only summaries of commits | `activity`, `commit-summary` | [references/reports.md](references/reports.md) |
+
+`references/changes.md` also describes `~/.nngit/config.json`, which `new-commit` reads. Read that section before writing or changing the file.
+
+Paths in this skill resolve from the directory containing this file.

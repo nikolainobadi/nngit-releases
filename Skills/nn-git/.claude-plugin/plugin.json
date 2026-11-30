@@ -1,0 +1,8 @@
+{
+  "version": "0.3.0",
+  "name": "nn-git",
+  "description": "Reference for running the nngit CLI, covering each command's arguments and flags, the questions it asks and the flags that answer them, what it changes in git and on GitHub, and when it stops. Use when running, choosing, or troubleshooting an nngit command.",
+  "author": {
+    "name": "Nikolai Nobadi"
+  }
+}
