@@ -23,6 +23,8 @@ How to run `nngit`, a git helper that wraps branching, publishing, committing, a
 
 Both flags work before or after the subcommand (`nngit --yes new-push` or `nngit new-push --yes`).
 
+**Update prompt:** when a Homebrew-installed nngit runs in a terminal and a new minor or major version is known (a patch release alone is never offered), a command that succeeds may end with `Version <new> of nngit is available` and the question `Update now?`. Approving runs `brew update && brew upgrade nikolainobadi/nn/nngit`. With `--yes`, it prints that command instead of asking or updating. Non-interactive runs, including every run from an agent's shell, never check or ask.
+
 **An agent's shell has no terminal, so every run is non-interactive** even without `--non-interactive`. Pass every value a command would ask for. A question left unanswered stops the command before it changes anything, with one of these messages:
 
 - `Missing required value for "<question>". Pass <flag>.`

@@ -14,6 +14,8 @@ Requires macOS 15 or later, Homebrew, and Git.
 brew install nikolainobadi/nn/nngit
 ```
 
+When you run a Homebrew-installed copy interactively in a terminal, nngit checks for updates in the background. After a successful command, it may offer to install a newer minor or major release. Accepting runs `brew update && brew upgrade nikolainobadi/nn/nngit`. With `--yes`, nngit prints the upgrade command for you to run manually. Non-interactive runs skip update checks, and patch releases alone do not trigger notices.
+
 GitHub workflows also require the GitHub CLI (`gh`), authenticated to your account. AI commit messages require a configured message generator; the default is Codex CLI (`codex exec`). You can supply your own commit message without an AI generator.
 
 ## Get started
