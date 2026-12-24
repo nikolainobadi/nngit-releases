@@ -27,8 +27,9 @@ The skill activates on its own for requests that run or ask about an nngit comma
 | `skills/nn-git/SKILL.md` | Installing, where to run, the shared flags, running without a terminal, the in-progress check, fetching, and the command index |
 | `skills/nn-git/references/branches.md` | `new-branch`, `switch-branch`, `delete-branch`, `new-worktree` |
 | `skills/nn-git/references/publishing.md` | `new-push`, `new-remote`, `new-pr`, `new-git` |
-| `skills/nn-git/references/changes.md` | `discard`, `undo soft`, `undo hard`, `stop-tracking`, `new-commit`, and `~/.nngit/config.json` |
-| `skills/nn-git/references/reports.md` | `activity`, `commit-summary` |
+| `skills/nn-git/references/changes.md` | `discard`, `undo soft`, `undo hard`, `stop-tracking`, `new-commit`, `commit-step`, `start-phase`, `auto-mode`, `~/.nngit/config.json`, and `~/.nngit/step-system.json` |
+| `skills/nn-git/references/reports.md` | `activity`, `commit-summary`, `check-steps` |
+| `skills/nn-git/references/terminal.md` | `clear-context` |
 | `skills/new-branch/SKILL.md` | `/nn-git:new-branch` shortcut: creates a branch with `nngit new-branch` (only you can invoke it) |
 | `skills/nn-git/manifest.json` | Baseline for incremental updates (data; do not edit by hand) |
 

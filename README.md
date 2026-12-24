@@ -56,6 +56,11 @@ Run repository commands from the repository you want to work in.
 | `nngit undo hard` | Undo commits and throw away their changes. |
 | `nngit activity` | Summarize repository activity for today or a chosen number of days. |
 | `nngit commit-summary` | List commits on the current branch with file and line change counts and totals. Use `--base <ref>` to compare against a specific branch, tag, or commit; otherwise it uses the repository's default branch, preferring its remote reference. An explicit base is required on the default branch or when it cannot be determined. |
+| `nngit start-phase` | Record a plan phase's approved cycles in a local Git note before work begins. |
+| `nngit commit-step` | Commit one step of a Swift package plan with Git trailers that identify it. The command checks which files the step may include and, except for docs steps, checks build and test outcomes. It stages every change, so review the working tree first. |
+| `nngit check-steps` | Verify step commits against the recorded cycles, even if the plan has since changed. Run the final check before squash-merging so the individual commits are still available. |
+| `nngit auto-mode` | View or change whether the guided workflow advances automatically between phases. |
+| `nngit clear-context` | Clear the Claude Code session in the current ShellBoss tab and optionally submit a follow-up prompt from a Claude Code hook. |
 
 `discard` and `undo hard` remove changes. Review each command's help before using them. Undo commands block pushed commits and commits authored by others unless you explicitly pass `--force`; `undo hard` also blocks uncommitted tracked changes and file collisions.
 
@@ -90,6 +95,10 @@ claude plugin install nn-git@nn-skills-marketplace
 ```
 
 Use `/nn-git:new-branch [name or description]` to create a branch through nngit. With no argument, the shortcut derives a name from the work under discussion, asking for one if there is no context. If the default branch has unpushed commits, it asks whether to move them onto the new branch, push them first, or cancel.
+
+For guided Swift package development, install `nn-agent-steps` from the private skills marketplace alongside `nn-git`. Use `step-plan` to prepare cycles for approval and `step-phase` to carry out one phase at a time, committing each step separately and verifying the commits against the recorded plan.
+
+The guided workflow pauses for review after each phase by default. In a ShellBoss tab running Claude Code, `nngit auto-mode on` lets it clear the session and start the next phase when checks pass and another phase is ready. This setting applies across repositories and tabs. Run `nngit auto-mode off` to restore the review pause.
 
 ## Releases
 
