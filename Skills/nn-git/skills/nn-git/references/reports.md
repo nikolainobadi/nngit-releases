@@ -125,7 +125,7 @@ Commits, `--phase`, `--cycle` and `--riskiest` can't be combined with each other
 
 The branch's commits are the ones after the default branch, using its remote copy (such as `origin/main`) when there is one. Fetch first if that copy may be out of date. Only committed work is replayed, so uncommitted changes are left out.
 
-**It's slow:** every step but `docs` that has no saved match builds each Swift package and runs all its tests. In nngit's own repository, a step takes 12 to 16 seconds after a 35-second first build, so 58 steps take about 15 minutes. Replay only the phase, cycles or commits you want checked, and run a long replay in the background.
+**It's slow:** every step but `docs` that has no saved match builds and tests every job. In nngit's own repository, 20 steps took about 6 and a half minutes, or about 20 seconds a step. A step whose build fails takes less, about 7 seconds. Replay only the phase, cycles or commits you want checked, and run a long replay in the background.
 
 ```
 nngit replay-steps
@@ -135,25 +135,25 @@ nngit replay-steps --cycle 2.1 --cycle 2.3
 nngit replay-steps --riskiest 3 --ignore-saved
 ```
 
-**What each step is compared with:** the build result its `Expect-Build` trailer gives, and the failing tests worked out from its own trailers and its cycle's earlier commits, as the table under **Expected failures** in `commit-step` (`references/changes.md`) says. A chosen step still uses the earlier commits that weren't chosen. The packages are the `swiftPackages` list in the working tree's `.nngit/steps.json`, or the package at the root without one. A listed package that doesn't exist yet at a commit is left out of that step.
+**What each step is compared with:** the build result its `Expect-Build` trailer gives, and the failing tests worked out from its own trailers and its cycle's earlier commits, as the table under **Expected failures** in `commit-step` (`references/changes.md`) says. A chosen step still uses the earlier commits that weren't chosen. The tests run through nnci, as **Build and tests** under `commit-step` says. The jobs come from the working tree's `.nnci/nnci.json`, also for commits made before that file existed. A job is left out of a step when its folder has no `Package.swift`, Xcode project or workspace at that commit.
 
 **Riskiest cycles:** `--riskiest` adds up these points for each cycle and picks the highest totals. Between equal totals, the cycle with more changed lines goes first, then the earlier one.
 
 | Points | When the cycle | Shown as |
 | --- | --- | --- |
 | 3 | changes existing tests, with a `predict` or `break` step | `changes existing tests` |
-| 3 | changes a package in the `swiftPackages` list that another package in the list depends on by path, read from the working tree | `changes <folder>, which other packages use` |
+| 3 | changes a Swift package in a job's folder that the package of another job depends on by path, read from the working tree | `changes <folder>, which other packages use` |
 | 2 | changes 200 or more lines, or 10 or more files | `large change (<n> files, <n> lines)` |
 | 1 | has 5 or more `Expect-Fail` tests in its commits | `<n> predicted failures` |
 | 0, but always picked | has a commit that was amended or rebased | `<n> rewritten commits` |
 
 A cycle with only `docs` steps is never picked. The picks are a guess about where to look: when they all match, that doesn't prove the rest of the branch does.
 
-**Saved matches:** each step that matches is saved as soon as it finishes, so a second run, or a run after Ctrl+C, replays only what's left. A saved match counts only for the same commit, the same `swift --version` output and the same list of Swift packages. A step that didn't match or couldn't be checked is never saved. When `swift --version` fails, nothing is saved or looked up. Pass `--ignore-saved` when a test might be unreliable, because a saved match hides a test that only sometimes passes; new matches are still saved. A match that can't be saved shows the warning `Couldn't save this result: <detail>` and the replay carries on.
+**Saved matches:** each step that matches is saved as soon as it finishes, so a second run, or a run after Ctrl+C, replays only what's left. A saved match counts only for the same commit, the same `swift --version` output and the same text in `.nnci/nnci.json`, so any edit to that file replays every step again. A step that didn't match or couldn't be checked is never saved. When `swift --version` fails, nothing is saved or looked up. Pass `--ignore-saved` when a test might be unreliable, because a saved match hides a test that only sometimes passes; new matches are still saved. A match that can't be saved shows the warning `Couldn't save this result: <detail>` and the replay carries on.
 
-**Leaves behind:** `~/.nngit/replay-results.json` and an empty lock file beside it, `~/.nngit/replay-results.lock`. The results hold each match's commit SHA, Swift version, package list, failing tests with their messages, and the time it was saved. Matches more than 90 days old are dropped when a new one is saved. Both files can be deleted safely when no replay is running: the steps are only replayed again. Don't edit the results by hand.
+**Leaves behind:** `~/.nngit/replay-results.json` and an empty lock file beside it, `~/.nngit/replay-results.lock`. The results hold each match's commit SHA, Swift version, nnci config, failing tests with their messages, and the time it was saved. Matches more than 90 days old are dropped when a new one is saved. Both files can be deleted safely when no replay is running: the steps are only replayed again. Don't edit the results by hand.
 
-The clone doesn't stay. It's a `nngit-replay-<process ID>` folder in the temporary directory, deleted at the end and after a failure or Ctrl+C. No clone is made when every chosen step has a saved match. Your files, branches and commits aren't touched.
+The clone doesn't stay. It's a `nngit-replay-<process ID>` folder in the temporary directory, deleted at the end and after a failure or Ctrl+C. The build folders Xcode made for it in `~/Library/Developer/Xcode/DerivedData` are deleted with it, and other projects' folders are kept. If Xcode is set to a custom DerivedData location, they stay there. No clone is made when every chosen step has a saved match. Your files, branches and commits aren't touched.
 
 **Prints:** with `--riskiest`, first `Riskiest cycles:` and a line for each picked cycle, `<cycle>: <reasons>`, or `<cycle>: no risk signs`. Then a line for each step, `<short SHA> <cycle> <step>: <result>`, with the details indented below it. The last line is `Total: <n> matched, <n> didn't match, <n> couldn't be checked`. With saved matches, it starts `Total: <n> matched (<n> saved)`, and the first number includes them. When the whole branch was chosen, it's followed by how many other commits had no step trailers, if any. `docs` steps aren't in the totals.
 
@@ -163,8 +163,8 @@ The clone doesn't stay. It's a `nngit-replay-<process ID>` folder in the tempora
 | `didn't build, as expected` | The step has `Expect-Build: fail`, and the build failed. |
 | `matched (saved)`, `didn't build, as expected (saved)` | The step had that result in an earlier run, so it wasn't replayed. Its details come from that run. |
 | `no tests to run` | A `docs` step. |
-| `didn't match` | The build result differs from the trailers, `swift test` failed without naming a test, or other tests failed than predicted. The compiler errors, or the unexpected and missing failures, are listed. |
-| `couldn't be checked` | None of the packages exist at that commit, or a `break` step's trailers contradict its cycle. |
+| `didn't match` | The build result differs from the trailers, a job's results can't be trusted (such as after a crash), or other tests failed than predicted. The compiler errors, the reason the results can't be checked, or the unexpected and missing failures are listed. |
+| `couldn't be checked` | None of the jobs' folders held a project at that commit, or a `break` step's trailers contradict its cycle. |
 
 `Failed as predicted:` lists each predicted test that failed, with its `predicted:` reason and its `actual:` message. nngit doesn't judge whether they agree, so read them: a test that failed for another reason was a wrong prediction.
 
@@ -176,12 +176,13 @@ Stops when (nothing is built):
 - more than one of commits, `--phase`, `--cycle` and `--riskiest` is passed: `Pass commits, --phase, --cycle or --riskiest, not more than one of them.`
 - `--phase` or `--riskiest` is below 1, or `--cycle` isn't two whole numbers of 1 or more joined by a dot
 - the folder isn't in a repository
-- `.nngit/steps.json` can't be read, or its `swiftPackages` list is empty
+- `.nngit/steps.json` can't be read
+- `.nnci/nnci.json` is missing, can't be read, or lists no jobs
 - the current branch is the default branch
 - the default branch can't be determined (set `init.defaultBranch` with `git config`)
 - a named commit doesn't exist, isn't one of the branch's commits, or has no step trailers
 - a phase or cycle passed has no step commits on the branch. The message lists the ones it has.
 - none of the branch's commits has step trailers, such as after a squash-merge
 
-It also stops partway when git or the disk fails. The message says how many steps were replayed, and gives the clone's path if it couldn't be deleted; the reports of the finished steps aren't printed. Those that matched are saved, so the next run doesn't replay them.
+It also stops partway when git or the disk fails, when nnci isn't installed, or when nnci stops before it finishes testing. The message says how many steps were replayed, and gives the clone's path if it couldn't be deleted; the reports of the finished steps aren't printed. Those that matched are saved, so the next run doesn't replay them.
 <!-- /command:replay-steps -->

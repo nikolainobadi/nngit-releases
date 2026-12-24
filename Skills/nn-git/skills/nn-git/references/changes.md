@@ -135,7 +135,7 @@ Stops when:
 nngit new-commit [-m|--message <text>]
 ```
 
-Builds and tests the repository's Swift packages, then stages every change, including untracked files, and commits it. Without `--message`, it runs a generator command with the staged diff and the commit-message guidelines, and asks before committing the message it gets back. The generator and guidelines come from `~/.nngit/config.json` (see below). Without `--message`, the generator (`codex` by default) must be installed.
+Stages every change, including untracked files, and commits it. It builds and tests nothing. Without `--message`, it runs a generator command with the staged diff and the commit-message guidelines, and asks before committing the message it gets back. The generator and guidelines come from `~/.nngit/config.json` (see below). Without `--message`, the generator (`codex` by default) must be installed.
 
 | Flag | Meaning |
 | --- | --- |
@@ -194,7 +194,14 @@ A commit with `test` files and `production` or `flow` files together is refused 
 
 **Existing tests at `red`.** A `red` only adds tests. It's refused, with nothing staged, when it changes, renames or deletes a test that `HEAD` already has, and the message names each one. A changed expectation goes through `predict`, `break` and `repair` instead. A `red` may move a test to another file and change helpers, mocks and fixtures. It may also change or delete the tests that an earlier `red` of the same cycle named with `--expect-fail`, so `--attempt 2` can fix its own tests.
 
-**Build and tests.** Every step but `docs` builds each Swift package with its tests (`swift build --build-tests`), then runs the tests (`swift test`), before anything is staged. The packages are the `swiftPackages` list in `.nngit/steps.json`, or the package at the repository root without one. A package that doesn't build stops the run before any tests. The build must pass unless `--expect-build fail` is passed, and must fail when it is; either mismatch is refused with nothing staged. When the build passes, the failing tests must be exactly the ones the step expects (below), or the commit is refused with nothing staged. Tests are named `<suite>/<test>`: the test's type (nested types joined with `.`, the module for a test written as a free function), a `/`, then its `@Test` display name, or its function name with its argument labels when it has none, or a backticked function name without the backticks, such as `ParserTests/An empty file parses to nothing`, `ParserTests/emptyInput()` or `ParserTests/lines(count:)`. A display name holding `/` can't be named in `--expect-fail`. Only Swift Testing tests are read; XCTest failures aren't named. A step can take as long as the build and the tests.
+**Build and tests.** Every step but `docs` builds and tests the repository's test jobs before anything is staged, all in one `nnci run`. That needs two things:
+
+- **nnci installed:** `brew install nikolainobadi/nn/nnci`. If it's missing, tell the user instead of installing it yourself.
+- **`.nnci/nnci.json` at the repository root,** committed. It lists the jobs, for Swift packages or Xcode projects, and every job in it runs. `nnci init` writes it, but only in a terminal. The nnci skill (`nnci:nnci`) describes the file and how to write it by hand.
+
+nngit keeps nnci's results in a temporary folder, so the run adds no files to the repository. A test that fails and then passes on a retry still counts as failed. nngit doesn't show nnci's warnings, such as a test target that a job's test plan leaves out; run `nnci run` to see them.
+
+The build must pass unless `--expect-build fail` is passed, and must fail when it is; either mismatch is refused with nothing staged. When the build passes, the failing tests must be exactly the ones the step expects (below), or the commit is refused with nothing staged. Tests are named `<suite>/<test>`: the test's type (nested types joined with `.`, the module for a test written as a free function), a `/`, then its `@Test` display name, or its function name with its argument labels when it has none, or a backticked function name without the backticks, such as `ParserTests/An empty file parses to nothing`, `ParserTests/emptyInput()` or `ParserTests/lines(count:)`. A display name holding `/` can't be named in `--expect-fail`. A failing XCTest test is named too, as `<class>/<method>()`, so `--expect-fail` can name it. Prediction comments and the check for changed tests at `red` read only Swift Testing tests. A step can take as long as the build and the tests.
 
 **Prediction comments.** A `predict` step names the tests the next change will break with a comment on the line above each test's `@Test` attribute (other attributes may sit between them):
 
@@ -236,10 +243,15 @@ Stops when:
 - the repository's `.nngit/steps.json` can't be read or isn't valid (see below)
 - the changes hold `test` files together with `production` or `flow` files. The message lists both groups.
 - a changed file is a kind the step can't commit (see the table above). The message names each file, its kind, and the steps that take it.
-- the step isn't `docs` and a package to test has no `Package.swift`: the root, when `.nngit/steps.json` has no `swiftPackages` list (add one naming the package folders), or a listed folder. An empty list is refused too.
-- the build fails without `--expect-build fail`. The message names the package and the compiler's error lines. Nothing is staged.
+- the step isn't `docs` and `.nnci/nnci.json` is missing, can't be read, or lists no jobs
+- nnci isn't installed: `nnci isn't installed, and nngit needs it to build and test.` Nothing is staged.
+- nnci stops before it finishes testing, such as when a job's folder doesn't exist: `nnci stopped before it finished testing:` and nnci's own message. Nothing is staged.
+- the build fails without `--expect-build fail`. The message names the job and the compiler's error lines. Nothing is staged.
 - the build passes with `--expect-build fail`. Nothing is staged.
-- `swift test` fails without naming a failing Swift Testing test, such as after a crash or a failing XCTest test. Nothing is staged.
+- a job's results can't be trusted, whatever the step expects, even with `--expect-build fail`: `the results of <job> can't be checked, because <cause>`. Nothing is staged. The cause is one of:
+  - a test crashed, because tests that did nothing wrong may then be listed as failed
+  - the build failed without an error in any file, such as when the scheme's name is wrong
+  - the job failed without naming a failing test or a build error
 - the build passes and the failing tests differ from the ones the step expects (see the table above). Nothing is staged.
 - a `predict` step is passed `--expect-fail`, or its prediction comments break a rule under **Prediction comments**. Nothing is staged.
 - a `repair` step that has to pass every test runs while `PREDICT-FAIL` comments remain in the test files. The message lists each one's path and line. Nothing is staged.
@@ -355,14 +367,13 @@ Stops when:
 
 ## .nngit/steps.json
 
-`commit-step` reads this file from the root of the repository, not the home folder. It's optional: without it, the default file kinds below apply and the Swift package at the root is the one tested. If the file exists but isn't valid JSON, has a rule without a `glob` or `kind`, or names an unknown kind, `commit-step` stops before changing anything and names the problem. `check-steps` sorts files by the same rules, and stops for the same problems. `replay-steps` uses only `swiftPackages`, and also stops for the same problems. Commit the file with the repository.
+`commit-step` reads this file from the root of the repository, not the home folder. It's optional: without it, only the default file kinds below apply. The test jobs aren't in this file; they're in `.nnci/nnci.json` (see **Build and tests** under `commit-step`). If the file exists but isn't valid JSON, has a rule without a `glob` or `kind`, or names an unknown kind, `commit-step` stops before changing anything and names the problem. `check-steps` sorts files by the same rules, and stops for the same problems. `replay-steps` doesn't sort files, but stops for the same problems. Commit the file with the repository.
 
 ```json
 {
   "paths": [
     { "glob": "GitHappensCore/Sources/*Testing/**", "kind": "test" }
-  ],
-  "swiftPackages": ["nngit", "GitHappensCore"]
+  ]
 }
 ```
 
@@ -371,7 +382,8 @@ Stops when:
 | `paths` | array of `{ "glob", "kind" }` | Rules checked in order before the defaults. The first rule whose glob matches a file sets its kind. Optional. |
 | `paths[].glob` | string | A path from the repository root. `*` matches any part of one folder or file name, `**` matches any number of folders (including none), and anything else matches literally. The glob must match the whole path. |
 | `paths[].kind` | `production`, `test`, `flow`, `docs`, `build`, or `config` | The kind the matching files get. |
-| `swiftPackages` | array of strings | Folders, relative to the root, of the Swift packages `commit-step` and `replay-steps` build and test for every step but `docs`, in this order. `.` is the root. Each must hold a `Package.swift`, and the list can't be empty. Optional; without it, the package at the root is used. |
+
+Other keys are ignored, including the `swiftPackages` list that older versions of nngit read.
 
 **Default kinds**, for files no rule matches, checked in this order:
 
@@ -384,4 +396,4 @@ Stops when:
 | `docs` | any other `.md` file |
 | `config` | everything else, such as `.github/`, scripts and `.gitignore` |
 
-Folders match at any depth, so `nngit/Sources/...` is production and `nngit/Flows/commit-step.md` is a flow file.
+Folders match at any depth, so `nngit/Sources/...` is production and `nngit/Flows/commit-step.md` is a flow file. An Xcode project usually keeps its code outside a `Sources` folder, so its files are `config` until a rule such as `{ "glob": "MyApp/**", "kind": "production" }` says otherwise.

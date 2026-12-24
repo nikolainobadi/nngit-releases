@@ -36,6 +36,7 @@ The skill activates on its own for requests that run or ask about an nngit comma
 ## Requirements
 
 - **nngit:** `brew install nikolainobadi/nn/nngit`. The skill tells the agent to stop when it's missing.
+- **nnci:** `brew install nikolainobadi/nn/nnci`, for `commit-step` and `replay-steps`. The repository also needs its test jobs in a committed `.nnci/nnci.json`; the nnci skill describes that file.
 - **gh:** installed and logged in, for `new-remote`, `new-pr`, and the GitHub part of `new-git`.
 
 ## Maintenance
