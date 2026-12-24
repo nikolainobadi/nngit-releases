@@ -59,6 +59,7 @@ Run repository commands from the repository you want to work in.
 | `nngit start-phase` | Record a plan phase's approved cycles in a local Git note before work begins. |
 | `nngit commit-step` | Commit one step of a Swift package plan with Git trailers that identify it. The command checks which files the step may include and, except for docs steps, checks build and test outcomes. It stages every change, so review the working tree first. |
 | `nngit check-steps` | Verify step commits against the recorded cycles, even if the plan has since changed. Run the final check before squash-merging so the individual commits are still available. |
+| `nngit replay-steps` | Rebuild and test a Swift package branch's step commits in a temporary clone, then compare the results with their predictions. |
 | `nngit auto-mode` | View or change whether the guided workflow advances automatically between phases. |
 | `nngit clear-context` | Clear the Claude Code session in the current ShellBoss tab and optionally submit a follow-up prompt from a Claude Code hook. |
 
@@ -99,6 +100,8 @@ Use `/nn-git:new-branch [name or description]` to create a branch through nngit.
 For guided Swift package development, install `nn-agent-steps` from the private skills marketplace alongside `nn-git`. Use `step-plan` to prepare cycles for approval and `step-phase` to carry out one phase at a time, committing each step separately and verifying the commits against the recorded plan.
 
 The guided workflow pauses for review after each phase by default. In a ShellBoss tab running Claude Code, `nngit auto-mode on` lets it clear the session and start the next phase when checks pass and another phase is ready. This setting applies across repositories and tabs. Run `nngit auto-mode off` to restore the review pause.
+
+From a feature branch with step commits, run `nngit replay-steps` to check the whole branch before squash-merging. Pass commit SHAs, `--phase <number>`, or `--cycle <phase>.<cycle>` to focus the check, or use `--riskiest <count>` to prioritize cycles. Replay reuses matching results for the same commit, Swift version, and package list. Add `--ignore-saved` to rerun the selected steps.
 
 ## Releases
 

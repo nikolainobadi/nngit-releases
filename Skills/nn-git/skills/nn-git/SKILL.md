@@ -51,7 +51,7 @@ These commands fetch every remote, with pruning, before deciding anything. A rep
 
 - **Follow-ups:** read the last lines of the output. They name what to run next, such as a `cd <path>` line, a `Restore with: git branch ...` line, or a `To redo: git reset ...` line.
 - **Failures:** most stops change nothing; each command's **Stops when** list says when a stop comes after something was already changed, and what is left behind.
-- **Exit codes:** a stop exits non-zero. `check-steps` also exits 1 when it finds a problem, after printing its whole report. Some runs exit 0 even though part of the work didn't happen, so read the output: a cancel choice (`new-branch`, `new-commit`, `new-pr`), branches that `delete-branch` skipped or couldn't delete, files `stop-tracking` or `discard --select` couldn't change, and a GitHub step that `new-git` skipped or that failed, or a push that `new-git` or `new-remote` couldn't finish.
+- **Exit codes:** a stop exits non-zero. `check-steps` also exits 1 when it finds a problem, and `replay-steps` when a step didn't match its prediction or couldn't be checked, both after printing the whole report. Some runs exit 0 even though part of the work didn't happen, so read the output: a cancel choice (`new-branch`, `new-commit`, `new-pr`), branches that `delete-branch` skipped or couldn't delete, files `stop-tracking` or `discard --select` couldn't change, and a GitHub step that `new-git` skipped or that failed, or a push that `new-git` or `new-remote` couldn't finish.
 - **Output:** every command prints plain text. None has a machine-readable format, except that `auto-mode` without an argument prints only `on` or `off`.
 
 ## Commands
@@ -63,9 +63,9 @@ Read the reference for a command group completely before running any command in 
 | Branches and worktrees: create, switch, delete, and check out branches | `new-branch`, `switch-branch`, `delete-branch`, `new-worktree` | [references/branches.md](references/branches.md) |
 | Repositories, remotes, and pull requests: publish work to GitHub | `new-push`, `new-remote`, `new-pr`, `new-git` | [references/publishing.md](references/publishing.md) |
 | `undo` and uncommitted changes: discard, undo, untrack, commit, record a plan phase, and switch auto-mode | `discard`, `undo soft`, `undo hard`, `stop-tracking`, `new-commit`, `commit-step`, `start-phase`, `auto-mode` | [references/changes.md](references/changes.md) |
-| Reports: read-only summaries of commits, and a check of a plan's step commits | `activity`, `commit-summary`, `check-steps` | [references/reports.md](references/reports.md) |
+| Reports: read-only summaries of commits, a check of a plan's step commits, and a replay of their tests | `activity`, `commit-summary`, `check-steps`, `replay-steps` | [references/reports.md](references/reports.md) |
 | The terminal tab: clear a Claude Code session's context and submit a prompt | `clear-context` | [references/terminal.md](references/terminal.md) |
 
-`references/changes.md` also describes `~/.nngit/config.json`, which `new-commit` reads, `~/.nngit/step-system.json`, which `auto-mode` reads and writes, and a repository's `.nngit/steps.json`, which `commit-step` and `check-steps` read. Read the file's section before writing or changing it.
+`references/changes.md` also describes `~/.nngit/config.json`, which `new-commit` reads, `~/.nngit/step-system.json`, which `auto-mode` reads and writes, and a repository's `.nngit/steps.json`, which `commit-step`, `check-steps` and `replay-steps` read. Read the file's section before writing or changing it. `replay-steps` also keeps `~/.nngit/replay-results.json`, the steps that already matched; `references/reports.md` describes it, and it isn't edited by hand.
 
 Paths in this skill resolve from the directory containing this file.

@@ -1,8 +1,8 @@
 # Report commands
 
-These commands read the repository's history and print a report. They ask nothing, change nothing, and never fetch.
+These commands read the repository's history and print a report. They ask nothing, never fetch, and never change the repository. `replay-steps` saves its matches in your home folder.
 
-Contents: activity · commit-summary · check-steps
+Contents: activity · commit-summary · check-steps · replay-steps
 
 Run them from any folder inside the repository's working tree.
 
@@ -103,3 +103,85 @@ Stops when:
 - `--phase` is below 1, or neither the plan nor any record has that phase
 - no phase of the plan has a record
 <!-- /command:check-steps -->
+
+<!-- command:replay-steps -->
+## replay-steps
+
+```
+nngit replay-steps [<commit> ... | --phase <n>... | --cycle <phase.cycle>... | --riskiest <n>] [--ignore-saved]
+```
+
+Builds and tests the branch's step commits again, each in a temporary clone of the repository, and compares the result with what the commit predicted. It's optional proof that the predictions were right, because it doesn't rely on `commit-step` having run. `check-steps` compares commits with the plan without running anything; this runs the tests and needs no plan file or record.
+
+| Argument or flag | Meaning |
+| --- | --- |
+| `<commit> ...` | Replay only these step commits, given as SHAs or any other name git knows. |
+| `--phase` | Replay only the steps of this plan phase, 1 or more. Repeat it for each phase. |
+| `--cycle` | Replay only the steps of this cycle: two whole numbers of 1 or more joined by a dot, such as `2.1`. Repeat it for each cycle. |
+| `--riskiest` | Replay only this many of the cycles most likely to hold a wrong prediction, 1 or more, plus every cycle with an amended or rebased commit (see **Riskiest cycles**). |
+| `--ignore-saved` | Replay every chosen step, even one that already matched (see **Saved matches**). |
+
+Commits, `--phase`, `--cycle` and `--riskiest` can't be combined with each other. `--ignore-saved` goes with any of them, or none. Without any of the four, every step commit on the branch is chosen. Chosen steps run once each, in the branch's order. `--phase` and `--cycle` match every plan on the branch, so with two plans `--phase 1` replays phase 1 of both.
+
+The branch's commits are the ones after the default branch, using its remote copy (such as `origin/main`) when there is one. Fetch first if that copy may be out of date. Only committed work is replayed, so uncommitted changes are left out.
+
+**It's slow:** every step but `docs` that has no saved match builds each Swift package and runs all its tests. In nngit's own repository, a step takes 12 to 16 seconds after a 35-second first build, so 58 steps take about 15 minutes. Replay only the phase, cycles or commits you want checked, and run a long replay in the background.
+
+```
+nngit replay-steps
+nngit replay-steps 1a2b3c4 5d6e7f8
+nngit replay-steps --phase 2
+nngit replay-steps --cycle 2.1 --cycle 2.3
+nngit replay-steps --riskiest 3 --ignore-saved
+```
+
+**What each step is compared with:** the build result its `Expect-Build` trailer gives, and the failing tests worked out from its own trailers and its cycle's earlier commits, as the table under **Expected failures** in `commit-step` (`references/changes.md`) says. A chosen step still uses the earlier commits that weren't chosen. The packages are the `swiftPackages` list in the working tree's `.nngit/steps.json`, or the package at the root without one. A listed package that doesn't exist yet at a commit is left out of that step.
+
+**Riskiest cycles:** `--riskiest` adds up these points for each cycle and picks the highest totals. Between equal totals, the cycle with more changed lines goes first, then the earlier one.
+
+| Points | When the cycle | Shown as |
+| --- | --- | --- |
+| 3 | changes existing tests, with a `predict` or `break` step | `changes existing tests` |
+| 3 | changes a package in the `swiftPackages` list that another package in the list depends on by path, read from the working tree | `changes <folder>, which other packages use` |
+| 2 | changes 200 or more lines, or 10 or more files | `large change (<n> files, <n> lines)` |
+| 1 | has 5 or more `Expect-Fail` tests in its commits | `<n> predicted failures` |
+| 0, but always picked | has a commit that was amended or rebased | `<n> rewritten commits` |
+
+A cycle with only `docs` steps is never picked. The picks are a guess about where to look: when they all match, that doesn't prove the rest of the branch does.
+
+**Saved matches:** each step that matches is saved as soon as it finishes, so a second run, or a run after Ctrl+C, replays only what's left. A saved match counts only for the same commit, the same `swift --version` output and the same list of Swift packages. A step that didn't match or couldn't be checked is never saved. When `swift --version` fails, nothing is saved or looked up. Pass `--ignore-saved` when a test might be unreliable, because a saved match hides a test that only sometimes passes; new matches are still saved. A match that can't be saved shows the warning `Couldn't save this result: <detail>` and the replay carries on.
+
+**Leaves behind:** `~/.nngit/replay-results.json` and an empty lock file beside it, `~/.nngit/replay-results.lock`. The results hold each match's commit SHA, Swift version, package list, failing tests with their messages, and the time it was saved. Matches more than 90 days old are dropped when a new one is saved. Both files can be deleted safely when no replay is running: the steps are only replayed again. Don't edit the results by hand.
+
+The clone doesn't stay. It's a `nngit-replay-<process ID>` folder in the temporary directory, deleted at the end and after a failure or Ctrl+C. No clone is made when every chosen step has a saved match. Your files, branches and commits aren't touched.
+
+**Prints:** with `--riskiest`, first `Riskiest cycles:` and a line for each picked cycle, `<cycle>: <reasons>`, or `<cycle>: no risk signs`. Then a line for each step, `<short SHA> <cycle> <step>: <result>`, with the details indented below it. The last line is `Total: <n> matched, <n> didn't match, <n> couldn't be checked`. With saved matches, it starts `Total: <n> matched (<n> saved)`, and the first number includes them. When the whole branch was chosen, it's followed by how many other commits had no step trailers, if any. `docs` steps aren't in the totals.
+
+| Result | Meaning |
+| --- | --- |
+| `matched` | The build passed and exactly the predicted tests failed, or none when none were predicted. |
+| `didn't build, as expected` | The step has `Expect-Build: fail`, and the build failed. |
+| `matched (saved)`, `didn't build, as expected (saved)` | The step had that result in an earlier run, so it wasn't replayed. Its details come from that run. |
+| `no tests to run` | A `docs` step. |
+| `didn't match` | The build result differs from the trailers, `swift test` failed without naming a test, or other tests failed than predicted. The compiler errors, or the unexpected and missing failures, are listed. |
+| `couldn't be checked` | None of the packages exist at that commit, or a `break` step's trailers contradict its cycle. |
+
+`Failed as predicted:` lists each predicted test that failed, with its `predicted:` reason and its `actual:` message. nngit doesn't judge whether they agree, so read them: a test that failed for another reason was a wrong prediction.
+
+**Exit code:** 1 when any step didn't match or couldn't be checked, after replaying the rest and printing the whole report. 0 otherwise.
+
+**When a step doesn't match, show the user the report.** Never amend, rebase, or reset commits to make it match. A package that depends on a folder outside the repository can't be built in the clone, so its steps report a failed build even when the commits are right.
+
+Stops when (nothing is built):
+- more than one of commits, `--phase`, `--cycle` and `--riskiest` is passed: `Pass commits, --phase, --cycle or --riskiest, not more than one of them.`
+- `--phase` or `--riskiest` is below 1, or `--cycle` isn't two whole numbers of 1 or more joined by a dot
+- the folder isn't in a repository
+- `.nngit/steps.json` can't be read, or its `swiftPackages` list is empty
+- the current branch is the default branch
+- the default branch can't be determined (set `init.defaultBranch` with `git config`)
+- a named commit doesn't exist, isn't one of the branch's commits, or has no step trailers
+- a phase or cycle passed has no step commits on the branch. The message lists the ones it has.
+- none of the branch's commits has step trailers, such as after a squash-merge
+
+It also stops partway when git or the disk fails. The message says how many steps were replayed, and gives the clone's path if it couldn't be deleted; the reports of the finished steps aren't printed. Those that matched are saved, so the next run doesn't replay them.
+<!-- /command:replay-steps -->

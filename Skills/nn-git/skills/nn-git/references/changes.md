@@ -355,7 +355,7 @@ Stops when:
 
 ## .nngit/steps.json
 
-`commit-step` reads this file from the root of the repository, not the home folder. It's optional: without it, the default file kinds below apply and the Swift package at the root is the one tested. If the file exists but isn't valid JSON, has a rule without a `glob` or `kind`, or names an unknown kind, `commit-step` stops before changing anything and names the problem. `check-steps` sorts files by the same rules, and stops for the same problems. Commit the file with the repository.
+`commit-step` reads this file from the root of the repository, not the home folder. It's optional: without it, the default file kinds below apply and the Swift package at the root is the one tested. If the file exists but isn't valid JSON, has a rule without a `glob` or `kind`, or names an unknown kind, `commit-step` stops before changing anything and names the problem. `check-steps` sorts files by the same rules, and stops for the same problems. `replay-steps` uses only `swiftPackages`, and also stops for the same problems. Commit the file with the repository.
 
 ```json
 {
@@ -371,7 +371,7 @@ Stops when:
 | `paths` | array of `{ "glob", "kind" }` | Rules checked in order before the defaults. The first rule whose glob matches a file sets its kind. Optional. |
 | `paths[].glob` | string | A path from the repository root. `*` matches any part of one folder or file name, `**` matches any number of folders (including none), and anything else matches literally. The glob must match the whole path. |
 | `paths[].kind` | `production`, `test`, `flow`, `docs`, `build`, or `config` | The kind the matching files get. |
-| `swiftPackages` | array of strings | Folders, relative to the root, of the Swift packages every step but `docs` builds and tests, in this order. `.` is the root. Each must hold a `Package.swift`, and the list can't be empty. Optional; without it, the package at the root is used. |
+| `swiftPackages` | array of strings | Folders, relative to the root, of the Swift packages `commit-step` and `replay-steps` build and test for every step but `docs`, in this order. `.` is the root. Each must hold a `Package.swift`, and the list can't be empty. Optional; without it, the package at the root is used. |
 
 **Default kinds**, for files no rule matches, checked in this order:
 
