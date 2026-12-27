@@ -177,7 +177,7 @@ Stages every change, including untracked files, and commits it with git trailers
 | `--step` | `red`, `stub`, `green`, `predict`, `break`, `repair`, `refactor`, `docs`, or `untested`. |
 | `--attempt` | Which try this is at the prediction, 2 or more. Only on `red` and `predict`; leave it out on the first try. |
 | `--expect-build` | `fail`: the build should fail after this step, because a test can't compile yet. Only on `red`, `predict` and `break`. Leave it out when the build should pass. |
-| `--expect-fail` | A test that should fail after this step, and why: `"<suite>/<test> \| <reason>"`. A suite and a test with no spaces around them, joined by one `/`, then ` \| ` and a reason that isn't blank. One line, quoted because of the `\|`. Repeat it for each test. `none` says nothing should break. Any other form is refused. Not taken by `predict`, whose comments name its tests (below). |
+| `--expect-fail` | A test that should fail after this step, and why: `"<suite>/<test> \| <reason>"`. A suite, a `/` and a test, then ` \| ` and a reason, none of them blank. The first `/` ends the suite, so a test's name may hold more of them. Spaces at either end of a name are part of it. One line, quoted because of the `\|`. Repeat it for each test. `none` says nothing should break. Any other form is refused. Not taken by `predict`, whose comments name its tests (below). |
 
 `red` needs at least one `--expect-fail`, and it can't be `none`. `predict` takes no `--expect-fail` (see **Prediction comments**). `break` takes `--expect-fail none` when the cycle has no `predict` step, and no `--expect-fail` when it has one. Every other step, including `refactor`, may leave it out. `none` can't be combined with other values.
 
@@ -190,27 +190,49 @@ Each step may commit only some kinds of file. The kinds come from `.nngit/steps.
 | `untested` | `production`, `flow`, `build`, `config` (never `test`) |
 | `docs` | `docs` |
 
-A commit with `test` files and `production` or `flow` files together is refused for every step. Commit config, scripts and CI changes in an `untested` step of their own.
+A commit with `test` files and `production` or `flow` files together is refused for every step. Commit config, scripts and CI changes in an `untested` step of their own. When a `config` file doesn't fit the step, the message adds that a test or production file needs a path rule in `.nngit/steps.json`. Ask the user before adding one.
 
-**Existing tests at `red`.** A `red` only adds tests. It's refused, with nothing staged, when it changes, renames or deletes a test that `HEAD` already has, and the message names each one. A changed expectation goes through `predict`, `break` and `repair` instead. A `red` may move a test to another file and change helpers, mocks and fixtures. It may also change or delete the tests that an earlier `red` of the same cycle named with `--expect-fail`, so `--attempt 2` can fix its own tests.
+**Existing tests at `red`.** A `red` only adds tests. It's refused, with nothing staged, when it changes, renames or deletes a test from before its cycle, and the message names each one. A changed expectation goes through `predict`, `break` and `repair` instead. A `red` may move a test to another file and change helpers, mocks and fixtures. It may also change or delete any test the cycle's earlier `red` steps added, so `--attempt 2` can fix its own tests. After a `repair` in the same cycle, the tests as that `repair` left them count as existing too.
+
+**Test readers.** nngit finds tests and prediction comments with a test reader. Swift files use the built-in one, which reads Swift Testing tests. Other files need a `testReaders` rule in `.nngit/steps.json` and a reader registered on this machine. Only three steps read test files:
+
+| Step | Reads |
+| --- | --- |
+| `red` | the changed test files, before the cycle and now |
+| `predict`, `repair` | every test file, tracked or new, that mentions `PREDICT-FAIL` |
+
+When a changed test file has no reader, these three steps still commit, and the output ends with `Not checked for changed tests, because no test reader covers them: <paths>`. That's fine for data files. For a file with tests, tell the user it needs a `testReaders` rule. When a reader fails or can't parse a file, the step stops with nothing staged.
 
 **Build and tests.** Every step but `docs` builds and tests the repository's test jobs before anything is staged, all in one `nnci run`. That needs two things:
 
 - **nnci installed:** `brew install nikolainobadi/nn/nnci`. If it's missing, tell the user instead of installing it yourself.
-- **`.nnci/nnci.json` at the repository root,** committed. It lists the jobs, for Swift packages or Xcode projects, and every job in it runs. `nnci init` writes it, but only in a terminal. The nnci skill (`nnci:nnci`) describes the file and how to write it by hand.
+- **`.nnci/nnci.json` at the repository root,** committed. It lists the jobs, for Swift packages, Xcode projects or npm scripts, and every job in it runs. `nnci init` writes it, but only in a terminal. The nnci skill (`nnci:nnci`) describes the file and how to write it by hand.
 
 nngit keeps nnci's results in a temporary folder, so the run adds no files to the repository. A test that fails and then passes on a retry still counts as failed. nngit doesn't show nnci's warnings, such as a test target that a job's test plan leaves out; run `nnci run` to see them.
 
-The build must pass unless `--expect-build fail` is passed, and must fail when it is; either mismatch is refused with nothing staged. When the build passes, the failing tests must be exactly the ones the step expects (below), or the commit is refused with nothing staged. Tests are named `<suite>/<test>`: the test's type (nested types joined with `.`, the module for a test written as a free function), a `/`, then its `@Test` display name, or its function name with its argument labels when it has none, or a backticked function name without the backticks, such as `ParserTests/An empty file parses to nothing`, `ParserTests/emptyInput()` or `ParserTests/lines(count:)`. A display name holding `/` can't be named in `--expect-fail`. A failing XCTest test is named too, as `<class>/<method>()`, so `--expect-fail` can name it. Prediction comments and the check for changed tests at `red` read only Swift Testing tests. A step can take as long as the build and the tests.
+The build must pass unless `--expect-build fail` is passed, and must fail when it is; either mismatch is refused with nothing staged. When the build passes, the failing tests must be exactly the ones the step expects (below), or the commit is refused with nothing staged. Tests are named `<suite>/<test>`: the test's type (nested types joined with `.`, the module for a test written as a free function), a `/`, then its `@Test` display name, or its function name with its argument labels when it has none, or a backticked function name without the backticks, such as `ParserTests/An empty file parses to nothing`, `ParserTests/emptyInput()` or `ParserTests/lines(count:)`. A failing XCTest test is named too, as `<class>/<method>()`, so `--expect-fail` can name it, but prediction comments and the check for changed tests at `red` don't cover XCTest. A step can take as long as the build and the tests.
 
-**Prediction comments.** A `predict` step names the tests the next change will break with a comment on the line above each test's `@Test` attribute (other attributes may sit between them):
+**npm jobs.** A Mocha test is named after its `describe` titles joined by spaces, or its file's name without the last extension when it has none, such as `Points parent/adds points` or `index.test/starts empty`. A test file that can't load, such as one that requires a module that doesn't exist yet, counts as a failed build, so `--expect-build fail` works at `red`. Before the first step of a phase:
+
+- **Ignore what the run leaves behind,** because `commit-step` stages everything git doesn't ignore: `node_modules/`, `*-debug.log` and `.nnci/results/`.
+- **Install each npm job's packages** with `npm ci` in its folder, in every checkout or worktree. nnci stops without them, and `commit-step` stops with it.
+- **Keep the ports of any emulators the tests use free** for the whole phase. A taken port gives results that can't be checked, which every step but `docs` refuses.
+
+**Prediction comments.** A `predict` step names the tests the next change will break with a comment on the line above each test. In Swift, it goes above the `@Test` attribute, and other attributes may sit between them:
 
 ```swift
 // PREDICT-FAIL: blank lines are no longer skipped
 @Test func blankLines() { ... }
 ```
 
-`commit-step --step predict` reads every Swift test file in the repository, tracked or new, and writes one `Expect-Fail: <suite>/<test> | <reason>` line per comment, in path order and then line order. The test is named the way the test run names it (see **Build and tests**). Every comment counts, not only new ones, so a retried `predict` keeps the comments the first try committed. A `predict` step is refused when the test files hold no such comment (if nothing should break, skip `predict` and pass `--expect-fail none` on the `break` step), when a comment isn't `PREDICT-FAIL: <reason>` with a reason, when it isn't directly above a test, or when its test's name can't be written as an `Expect-Fail` line. The comments stay through `break` and the first `repair` after a `break` with `Expect-Build: fail`; a `repair` that has to pass every test is refused while any `PREDICT-FAIL` comment remains in a test file, so remove them in that `repair`.
+In JavaScript, it goes above the call that creates the test:
+
+```js
+// PREDICT-FAIL: only admins can add points now
+it('adds points', () => { /* ... */ })
+```
+
+`commit-step --step predict` reads every test file a reader covers, tracked or new, and writes one `Expect-Fail: <suite>/<test> | <reason>` line per comment, in path order and then line order. The test is named the way the test run names it (see **Build and tests**). Every comment counts, not only new ones, so a retried `predict` keeps the comments the first try committed. A `predict` step is refused when the test files hold no such comment (if nothing should break, skip `predict` and pass `--expect-fail none` on the `break` step), when a comment isn't `PREDICT-FAIL: <reason>` with a reason, when it isn't directly above a test, or when its test's name can't be written as an `Expect-Fail` line because it holds ` | ` or a line break, or a part of it is blank. It's also refused when the test's title is worked out while the tests run, such as ``it(`denies ${who}`)``: no step can rename that test, so ask the user how to go on. `nngit test-reader check <file>` shows what nngit reads in a file. The comments stay through `break` and the first `repair` after a `break` with `Expect-Build: fail`; a `repair` that has to pass every test is refused while any `PREDICT-FAIL` comment remains in a test file, so remove them in that `repair`.
 
 **Expected failures.** The earlier steps come from the trailers of the commits reachable from `HEAD` with the same `Plan` and `Cycle`, newest first, back to the first commit that has other trailers or none. Merge commits are skipped.
 
@@ -223,7 +245,7 @@ The build must pass unless `--expect-build fail` is passed, and must fail when i
 | `repair` | the `predict` step's tests for the first `repair` after a `break` with `Expect-Build: fail`; none for any other |
 | `green`, `refactor`, `untested` | none |
 
-A refused commit lists the tests that failed but weren't expected and the expected ones that passed. Discard the change, investigate, then retry: at a wrong `red` prediction, run `red` again with `--attempt`; when an earlier `red` or `predict` was wrong, commit a corrected one with `--attempt` before making the change again.
+A refused commit lists the tests that failed but weren't expected and the expected ones that passed. At a `break` with both, check for a failed setup hook, such as `beforeEach`: it's reported under its own name, and the predicted tests may not have run. Discard the change, investigate, then retry: at a wrong `red` prediction, run `red` again with `--attempt`; when an earlier `red` or `predict` was wrong, commit a corrected one with `--attempt` before making the change again.
 
 ```
 nngit commit-step --message "Test empty input" --plan parser --cycle 2.1 --step red --expect-fail "ParserTests/emptyInput() | parse isn't written yet"
@@ -243,6 +265,8 @@ Stops when:
 - the repository's `.nngit/steps.json` can't be read or isn't valid (see below)
 - the changes hold `test` files together with `production` or `flow` files. The message lists both groups.
 - a changed file is a kind the step can't commit (see the table above). The message names each file, its kind, and the steps that take it.
+- the step is `red` and it changes, renames or deletes a test from before its cycle. Nothing is staged.
+- the step is `red`, `predict` or `repair`, and a test reader it needs isn't registered, can't be found, doesn't finish within 60 seconds, fails, gives a response nngit can't use, or can't parse a file. The message says what to fix. Nothing is staged.
 - the step isn't `docs` and `.nnci/nnci.json` is missing, can't be read, or lists no jobs
 - nnci isn't installed: `nnci isn't installed, and nngit needs it to build and test.` Nothing is staged.
 - nnci stops before it finishes testing, such as when a job's folder doesn't exist: `nnci stopped before it finished testing:` and nnci's own message. Nothing is staged.
@@ -331,7 +355,9 @@ Stops when:
 
 ## ~/.nngit/config.json
 
-`new-commit` reads this file unless `--message` is passed. Every key is required; a missing key, a value of the wrong type, or invalid JSON stops the run and names the problem.
+`new-commit` reads this file unless `--message` is passed. `new-push` and `new-pr` use it the same way when you choose to commit from their question about uncommitted files. `new-pr` also reads it to find the agent that writes the pull request's title and summary. Every key is required, even for that text, which uses only `commitMessage.generator`. A missing key, a value of the wrong type, or invalid JSON stops a commit and names the problem. Without a commit, `new-pr` carries on: it opens the pull request with only the commits and says why.
+
+Only writing a commit message creates the file, in `new-commit` or after choosing to commit in `new-push` or `new-pr`. Without it, the pull request's text uses the defaults shown here and writes nothing.
 
 ```json
 {
@@ -347,9 +373,9 @@ Stops when:
 
 | Key | Shape | Effect |
 | --- | --- | --- |
-| `commitMessage.generator.executable` | string | The command that writes the message. A name without `/` is looked up on the path. |
-| `commitMessage.generator.arguments` | array of strings | Arguments passed to it. The prompt arrives on stdin, and stdout is the message. |
-| `commitMessage.guidelinesPath` | string | The guidelines file put in the prompt. A leading `~` means the home folder. |
+| `commitMessage.generator.executable` | string | The command that writes the commit message, and the pull request's text for `new-pr`. A name without `/` is looked up on the path. |
+| `commitMessage.generator.arguments` | array of strings | Arguments passed to it. The prompt arrives on stdin, and stdout is the message or the pull request's text. |
+| `commitMessage.guidelinesPath` | string | The guidelines file put in the prompt for a commit message. The pull request's text doesn't use it. A leading `~` means the home folder. |
 
 ## ~/.nngit/step-system.json
 
@@ -367,12 +393,18 @@ Stops when:
 
 ## .nngit/steps.json
 
-`commit-step` reads this file from the root of the repository, not the home folder. It's optional: without it, only the default file kinds below apply. The test jobs aren't in this file; they're in `.nnci/nnci.json` (see **Build and tests** under `commit-step`). If the file exists but isn't valid JSON, has a rule without a `glob` or `kind`, or names an unknown kind, `commit-step` stops before changing anything and names the problem. `check-steps` sorts files by the same rules, and stops for the same problems. `replay-steps` doesn't sort files, but stops for the same problems. Commit the file with the repository.
+`commit-step` reads this file from the root of the repository, not the home folder. It's optional: without it, only the default file kinds below apply. The test jobs aren't in this file; they're in `.nnci/nnci.json` (see **Build and tests** under `commit-step`). If the file exists but isn't valid JSON, has a path rule without a `glob` or `kind`, names an unknown kind, or has a test reader rule without a `glob` or `reader`, `commit-step` stops before changing anything and names the problem. `check-steps` sorts files by the same rules, and stops for the same problems. `replay-steps` doesn't sort files, but stops for the same problems. `new-pr` uses only the path rules, to leave tests out of the diff it sends to the agent, and never stops for this file: when it can't be read, the rules are skipped. Commit the file with the repository.
 
 ```json
 {
   "paths": [
-    { "glob": "GitHappensCore/Sources/*Testing/**", "kind": "test" }
+    { "glob": "functions/test/**", "kind": "test" },
+    { "glob": "functions/package*.json", "kind": "build" },
+    { "glob": "functions/**", "kind": "production" },
+    { "glob": "firestore.rules", "kind": "production" }
+  ],
+  "testReaders": [
+    { "glob": "functions/test/**/*.js", "reader": "mocha" }
   ]
 }
 ```
@@ -382,6 +414,11 @@ Stops when:
 | `paths` | array of `{ "glob", "kind" }` | Rules checked in order before the defaults. The first rule whose glob matches a file sets its kind. Optional. |
 | `paths[].glob` | string | A path from the repository root. `*` matches any part of one folder or file name, `**` matches any number of folders (including none), and anything else matches literally. The glob must match the whole path. |
 | `paths[].kind` | `production`, `test`, `flow`, `docs`, `build`, or `config` | The kind the matching files get. |
+| `testReaders` | array of `{ "glob", "reader" }` | Which test reader reads which files. The first rule whose glob matches a file wins. Optional: a `.swift` file that no rule matches uses the built-in `swift` reader, and any other file has none. |
+| `testReaders[].glob` | string | As in `paths[].glob`. |
+| `testReaders[].reader` | string | The name the reader is registered under, with `nngit test-reader add` on each machine (see `references/test-readers.md`). |
+
+The order of `paths` matters: `functions/test/**` and `functions/package*.json` come before `functions/**`, which matches them too. Making the package files `build` lets either side of a cycle add a package. A `testReaders` rule doesn't make a file a test, so its files also need the kind `test`. Ask the user before changing this file, and commit it before the phase's first step.
 
 Other keys are ignored, including the `swiftPackages` list that older versions of nngit read.
 
@@ -396,4 +433,4 @@ Other keys are ignored, including the `swiftPackages` list that older versions o
 | `docs` | any other `.md` file |
 | `config` | everything else, such as `.github/`, scripts and `.gitignore` |
 
-Folders match at any depth, so `nngit/Sources/...` is production and `nngit/Flows/commit-step.md` is a flow file. An Xcode project usually keeps its code outside a `Sources` folder, so its files are `config` until a rule such as `{ "glob": "MyApp/**", "kind": "production" }` says otherwise.
+Folders match at any depth, so `nngit/Sources/...` is production and `nngit/Flows/commit-step.md` is a flow file. An Xcode project usually keeps its code outside a `Sources` folder, so its files are `config` until a rule such as `{ "glob": "MyApp/**", "kind": "production" }` says otherwise. The same goes for JavaScript and rules files outside those folders.

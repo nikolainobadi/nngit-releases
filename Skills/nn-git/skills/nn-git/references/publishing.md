@@ -12,19 +12,32 @@ Commands marked [in-progress] run the in-progress check from `SKILL.md`.
 ## new-push [in-progress]
 
 ```
-nngit new-push
+nngit new-push [--ignore-uncommitted]
 ```
 
 Publishes the current branch to a remote for the first time and sets it to track it. It fetches first, and stops when the fetch fails (see Fetching in `SKILL.md`). The remote is `origin`, or the only remote; with several remotes and none named `origin`, it asks. A branch whose upstream was deleted from the remote is published again.
 
+| Flag | Meaning |
+| --- | --- |
+| `--ignore-uncommitted` | Push without the uncommitted and untracked files, and don't ask about them. |
+
 | Question | Pass |
 | --- | --- |
 | Which remote to publish to (several remotes, none named `origin`) | No flag. Without a terminal this stops; rename one remote to `origin` or ask the user to run it. |
-| Push anyway? (uncommitted or untracked files, or the branch is behind the default branch) | `--yes` |
+| What should happen to the uncommitted or untracked files? `ignore` (push without them), `commit` (commit everything, then push), `commit only` (commit everything, then stop), or `cancel` | `--ignore-uncommitted` for `ignore`. No flag commits: run `nngit new-commit` first. |
+| Push anyway? (the branch is behind the default branch; not asked after `commit only` or `cancel`) | `--yes` |
+| Commit with this message? (after choosing to commit) | `--yes` commits the first message. |
 
-**Changes:** `git push -u <remote> <branch>`. Then, with a terminal, it opens the repository's web page.
+**`--yes` doesn't answer the question about uncommitted files.** Without a terminal, that question stops the run before anything changes unless you pass `--ignore-uncommitted`.
 
-**Prints:** `🚀 Pushed '<branch>' to <remote>, tracking <remote>/<branch>`, with how many commits it is ahead of the default branch. Then the files left out of the push, and how far behind the default branch it is. Without a terminal, no page is opened and no address is printed.
+**Choosing to commit** does what `new-commit` does without `--message`: it stages everything, including untracked files, has the agent write a message, and asks about it (see `new-commit` in `changes.md`). Turning the message down and cancelling restores the staging area, and nothing is pushed.
+
+**Changes:** makes the commit if you chose one, then runs `git push -u <remote> <branch>` unless you chose to stop. After a push with a terminal, it opens the repository's web page.
+
+**Prints:** `Committed N files: <message>` if it made a commit, then `🚀 Pushed '<branch>' to <remote>, tracking <remote>/<branch>`, with how many commits it is ahead of the default branch. Then the files left out of the push, and how far behind the default branch it is. Without a terminal, no page is opened and no address is printed. When nothing is pushed, it exits 0 and prints one of these instead:
+- after `commit only`: the `Committed` line, then `Nothing was pushed.`
+- after the commit message is turned down: `Nothing was committed or pushed. Your staging area was restored.`
+- after `cancel`: `Cancelled. No changes made.`
 
 Stops when:
 - the folder isn't in a repository, no branch is checked out, or the branch has no commits
@@ -32,7 +45,11 @@ Stops when:
 - the fetch fails
 - the branch is already published (use `git push`)
 - `<remote>/<branch>` already exists but the branch doesn't track it (the message gives the `git branch --set-upstream-to` command)
-- the push itself fails
+- there are uncommitted or untracked files, no terminal, and no `--ignore-uncommitted`
+- the branch is behind the default branch and pushing anyway isn't approved
+- you choose to commit but it can't: files have conflicts, `~/.nngit/config.json` can't be read, or the guidelines file or the agent is missing. Nothing was changed
+- writing the message or `git commit` fails: the staging area is restored and nothing is pushed
+- the push itself fails. If it made a commit first, the commit stays, and the message says so; run `nngit new-push` again once the problem is fixed
 <!-- /command:new-push -->
 
 <!-- command:new-remote -->
@@ -73,27 +90,61 @@ Stops when:
 ## new-pr [in-progress]
 
 ```
-nngit new-pr [--base <branch> | --base-pr <number>]
+nngit new-pr [--base <branch> | --base-pr <number>] [--skip-summary] [--ignore-uncommitted]
 ```
 
-Opens a pull request for the current branch, publishing it first if it isn't on the remote yet and pushing new commits first when you approve. It fetches first, and stops when the fetch fails (see Fetching in `SKILL.md`). The title and body come from the branch's commits. The remote is the branch's upstream remote, else `origin`, else the only remote. Uncommitted files are never included.
+Opens a pull request for the current branch, publishing it first if it isn't on the remote yet and pushing new commits first when you approve. It fetches first, and stops when the fetch fails (see Fetching in `SKILL.md`). An agent writes the title and a short summary, and the commits are listed below the summary (see **The written text**). The remote is the branch's upstream remote, else `origin`, else the only remote. Uncommitted files are included only when you choose to commit them.
 
 | Flag | Meaning |
 | --- | --- |
 | `--base` | The branch to merge into. Defaults to the default branch. |
 | `--base-pr` | An open pull request number to stack on; its branch becomes the base. |
+| `--skip-summary` | Open the pull request with only the commits, without having an agent write a title and summary (see **Skipping the text**). |
+| `--ignore-uncommitted` | Leave out the uncommitted and untracked files, and don't ask about them. |
 
 | Question | Pass |
 | --- | --- |
-| Push N commits and open the pull request? | `--yes` |
-| The branch already has an open pull request: push, open, or cancel | No flag. Without a terminal this always stops, and the message includes the pull request's address. |
+| What should happen to the uncommitted or untracked files? `ignore` (open the pull request without them), `commit` (commit everything, then open it), `commit only` (commit everything, then stop), or `cancel` | `--ignore-uncommitted` for `ignore`. No flag commits: run `nngit new-commit` first. |
+| Commit with this message? (after choosing to commit) | `--yes` commits the first message. |
+| Push N commits and open the pull request? | `--yes`. Not asked after the question about uncommitted files, because continuing there approves the push. |
+| Open the pull request with this text? | `--yes` uses the first text. `--skip-summary` has none written, so nothing is asked. |
+| Write another text, or cancel? (after declining the text) | No flag |
+| The branch already has an open pull request: push, commit and push, commit only, open, or cancel (see **An existing pull request**) | No flag. Without a terminal this always stops, and the message includes the pull request's address. |
 | Push to the existing pull request? (after choosing open) | No flag |
 
-A branch that isn't on the remote yet is published without asking. When the branch already has an open pull request, `--base` and `--base-pr` are ignored.
+**Uncommitted files:** `--yes` doesn't answer the question about them. Without a terminal, it stops the run before anything changes unless you pass `--ignore-uncommitted`. When the branch has no commits the base doesn't already have, `ignore` isn't offered, and `--ignore-uncommitted` stops the run because there is nothing to open a pull request with: commit the files first. Choosing to commit does what `new-commit` does without `--message`: it stages everything, including untracked files, has the agent write a message, and asks about it (see `new-commit` in `changes.md`). Turning the message down and cancelling restores the staging area, and nothing is pushed.
 
-**Changes:** publishes (`git push -u`) or pushes the branch when needed, creates the pull request with `gh`, then opens it in the browser when there's a terminal.
+**Without a terminal, pass `--yes` or `--skip-summary`,** even for a branch that isn't on the remote yet or has nothing to push. Publishing asks no question of its own, but the text does. Without either flag, the run stops before pushing with `No selection made for "What should happen instead of opening the pull request with this text?". Pass --yes.` `--skip-summary` alone isn't enough when the branch is already on the remote and has new commits to push: that question still needs `--yes`. With `--yes` and no terminal, the text isn't printed, so read the pull request afterwards to see what it says.
 
-**Prints:** `🔀 Opened pull request: <url>` and `<head> → <base>`, then whether it published or pushed first and which uncommitted files were left out. The address is printed even when no browser opens. Choosing cancel prints `Cancelled. No changes made.` and exits 0.
+**An existing pull request:** no text is written, so `--skip-summary` has no effect, and `--base` and `--base-pr` are ignored. The question about uncommitted files isn't asked on its own; its commit choices join the existing question:
+- `push` is offered only when there are commits that can be pushed. It leaves uncommitted files out.
+- `commit` (commit everything, then push) and `commit only` (commit everything, then stop) are offered when there are uncommitted or untracked files, even with nothing to push yet. They aren't offered when the branch is behind or has diverged from its remote copy, or with `--ignore-uncommitted`.
+- `open` and `cancel` are always offered.
+
+**The written text:**
+- **The agent** is the command `new-commit` uses, `codex exec` by default.
+- **It reads** the subjects of the branch's commits (merge commits left out), the list of changed files with how many lines changed in each, and the diff against the base. The diff leaves out tests, lock files, and files `.gitattributes` marks `linguist-generated`. A file that a path rule in the repository's `.nngit/steps.json` matches is a test only when the rule says so. A diff still over 400,000 bytes isn't sent, only the commits and the file list.
+- **It writes** a title and a summary. It's asked for a title under 70 characters, and a summary of at most 6 bullets and 150 words. No flag changes that.
+- **nngit adds** the commit subjects below the summary, folded under a line such as `3 commits`.
+- **Before anything is pushed,** it shows the text and asks. Declining offers another text, written to differ from the ones turned down, or cancel.
+
+**Skipping the text:** with `--skip-summary`, no agent runs, nothing is asked about a text, and no warning is printed. The title and body are the ones `gh` fills in from the commits. A missing agent or a `~/.nngit/config.json` that can't be read doesn't matter and isn't reported. It works with `--base`, `--base-pr`, and `--yes`.
+
+**When the agent can't write,** the pull request still opens, with the title and body `gh` fills in from the commits. Nothing is asked about the text, with or without `--yes`. This happens when the agent isn't installed, `~/.nngit/config.json` can't be read, or the first try fails.
+
+**Changes:** makes the commit if you chose one, publishes (`git push -u`) or pushes the branch when needed, creates the pull request with `gh`, then opens it in the browser when there's a terminal.
+
+**Prints:** `Committed N files: <message>` if it made a commit, then `🔀 Opened pull request: <url>` and `<head> → <base>`, then whether it published or pushed first, a warning about the text if there is one, and how many uncommitted files were left out. The address is printed even when no browser opens. These endings also exit 0:
+- after `cancel`, for the uncommitted files, the text, or an existing pull request: `Cancelled. No changes made.`
+- after cancelling the text once a commit was made: the `Committed` line, then `Cancelled. The commit stays, and nothing was pushed.`
+- after `commit only`: the `Committed` line, then `Nothing was pushed.`
+- after the commit message is turned down: `Nothing was committed or pushed. Your staging area was restored.`
+
+The warnings about the text, all with exit code 0:
+- `The diff was too big to send, so the summary was written from the commits and file list.`
+- `Opened with only the commits: '<executable>' isn't installed.`
+- `Opened with only the commits: ~/.nngit/config.json can't be read (<detail>).`
+- `Opened with only the commits: writing the summary failed (<detail>).`
 
 `--base` and `--base-pr` can't be passed together.
 
@@ -107,10 +158,16 @@ Stops when:
 - no `--base` was given and nngit can't tell which branch is the default
 - the base is the current branch, or isn't on the remote
 - the branch is behind or has diverged from its remote copy (pull, rebase, or merge first)
-- the branch has no commits the base doesn't already have
+- the branch has no commits the base doesn't already have, and there are no uncommitted files or `--ignore-uncommitted` was passed
+- there are uncommitted or untracked files, no terminal, and no `--ignore-uncommitted`
+- you choose to commit but it can't: files have conflicts, `~/.nngit/config.json` can't be read, or the guidelines file or the agent is missing. Nothing was changed
+- writing the commit message or `git commit` fails: the staging area is restored and nothing is pushed
 - the push question is declined
+- the question about the text goes unanswered without a terminal
+- another text is asked for and the agent fails to write it: `Couldn't write another text (<detail>).` Nothing was pushed
 - push is chosen for an existing pull request with nothing to push
 - creating the pull request fails after the push: the push stays, and running `nngit new-pr` again opens the pull request without pushing again
+- anything fails after it made a commit: the commit stays, the message says what failed, and running `nngit new-pr` again is safe
 <!-- /command:new-pr -->
 
 <!-- command:new-git -->

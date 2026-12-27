@@ -27,8 +27,9 @@ The skill activates on its own for requests that run or ask about an nngit comma
 | `skills/nn-git/SKILL.md` | Installing, where to run, the shared flags, running without a terminal, the in-progress check, fetching, and the command index |
 | `skills/nn-git/references/branches.md` | `new-branch`, `switch-branch`, `delete-branch`, `new-worktree` |
 | `skills/nn-git/references/publishing.md` | `new-push`, `new-remote`, `new-pr`, `new-git` |
-| `skills/nn-git/references/changes.md` | `discard`, `undo soft`, `undo hard`, `stop-tracking`, `new-commit`, `commit-step`, `start-phase`, `auto-mode`, `~/.nngit/config.json`, and `~/.nngit/step-system.json` |
+| `skills/nn-git/references/changes.md` | `discard`, `undo soft`, `undo hard`, `stop-tracking`, `new-commit`, `commit-step`, `start-phase`, `auto-mode`, `~/.nngit/config.json`, `~/.nngit/step-system.json`, and `.nngit/steps.json` |
 | `skills/nn-git/references/reports.md` | `activity`, `commit-summary`, `check-steps`, `replay-steps` |
+| `skills/nn-git/references/test-readers.md` | `test-reader add`, `test-reader list`, `test-reader remove`, `test-reader check`, and `~/.nngit/test-readers.json` |
 | `skills/nn-git/references/terminal.md` | `clear-context` |
 | `skills/new-branch/SKILL.md` | `/nn-git:new-branch` shortcut: creates a branch with `nngit new-branch` (only you can invoke it) |
 | `skills/nn-git/manifest.json` | Baseline for incremental updates (data; do not edit by hand) |
@@ -37,7 +38,9 @@ The skill activates on its own for requests that run or ask about an nngit comma
 
 - **nngit:** `brew install nikolainobadi/nn/nngit`. The skill tells the agent to stop when it's missing.
 - **nnci:** `brew install nikolainobadi/nn/nnci`, for `commit-step` and `replay-steps`. The repository also needs its test jobs in a committed `.nnci/nnci.json`; the nnci skill describes that file.
+- **A test reader:** only for checking tests in other languages than Swift. `test-readers/mocha` in the GitHappens repository has one for Mocha.
 - **gh:** installed and logged in, for `new-remote`, `new-pr`, and the GitHub part of `new-git`.
+- **An agent command:** `codex` by default, or the one set in `~/.nngit/config.json`. `new-commit` needs it unless you pass `--message`, and so does choosing to commit from `new-push` or `new-pr`. `new-pr` also uses it to write the title and summary, and opens the pull request with only the commits when it's missing.
 
 ## Maintenance
 

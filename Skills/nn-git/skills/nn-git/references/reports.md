@@ -71,6 +71,8 @@ A phase's commits run from the commit its record starts from to the next recorde
 nngit check-steps --plan-file .plans/parser-plan.md --phase 2
 ```
 
+It reads the test files each `predict` and `repair` changed, before and after the commit, with the test readers `commit-step` uses. The rules are the ones in `.nngit/steps.json` now, also for older commits.
+
 **Prints:** for each phase, `Phase <n> (<count> steps)`, `Planned cycles:` from the record, then `Problems:` and `Differences:` when there are any. `Branch` follows when there are uncommitted changes. The last line is `Total: <n> problems, <n> differences in <n> phases`.
 
 **Exit code:** 1 when there's any problem, 0 when there are only differences or nothing.
@@ -82,8 +84,9 @@ Problems:
 - **Records:** a phase has no record; its record was changed, can't be read, was saved after the phase's first step, or starts from a commit that isn't in the branch's history. In that last case the phase's commits aren't checked.
 - **Trailers:** a commit that changes test, production, flow, or build files has no step trailers; a commit has trailers `commit-step` doesn't write; a commit belongs to another plan or phase.
 - **Files:** a step mixes test files with production or flow files, or holds a kind of file it doesn't take.
-- **Predictions:** a `predict` changes anything besides lines that hold only a `PREDICT-FAIL` comment, or adds, deletes, or changes a file that isn't Swift.
-- **Repairs:** a `repair` adds or renames a test, or changes or deletes a test its cycle's latest `predict` didn't name. A `repair` that only fixes the build can't delete a predicted test either, because it hasn't been seen failing yet. A test moved between files, a removed `PREDICT-FAIL` comment, and changes outside tests aren't reported. Only Swift Testing tests are read.
+- **Predictions:** a `predict` changes anything besides lines that hold only a `PREDICT-FAIL` comment, or adds, deletes, or changes a file that no test reader covers.
+- **Repairs:** a `repair` adds or renames a test, or changes or deletes a test its cycle's latest `predict` didn't name. A `repair` that only fixes the build can't delete a predicted test either, because it hasn't been seen failing yet. A test moved between files, a removed `PREDICT-FAIL` comment, and changes outside tests aren't reported.
+- **Unread tests:** a `predict` or `repair` changes a test file that couldn't be read, because its test reader isn't registered, failed, or couldn't parse it. That commit's changes to tests aren't checked, but the other commits still are.
 
 Differences:
 - a recorded cycle was skipped, with the plan's reason
@@ -91,6 +94,7 @@ Differences:
 - a cycle took another sequence than the one recorded
 - a `red` or `predict` is on attempt 3 or later
 - the first `repair` after a `break` with `Expect-Build: fail` changes tests the prediction didn't name, which fixing compile errors allows
+- a `repair` changes test files that no test reader covers, so their tests weren't checked
 - a commit without step trailers changes no code
 - a commit changes `.nngit/steps.json`, so earlier files may be sorted by different rules
 - a merge commit, whose changes aren't checked
@@ -137,6 +141,8 @@ nngit replay-steps --riskiest 3 --ignore-saved
 
 **What each step is compared with:** the build result its `Expect-Build` trailer gives, and the failing tests worked out from its own trailers and its cycle's earlier commits, as the table under **Expected failures** in `commit-step` (`references/changes.md`) says. A chosen step still uses the earlier commits that weren't chosen. The tests run through nnci, as **Build and tests** under `commit-step` says. The jobs come from the working tree's `.nnci/nnci.json`, also for commits made before that file existed. A job is left out of a step when its folder has no `Package.swift`, Xcode project or workspace at that commit.
 
+**npm jobs are never replayed,** because the clone has no `node_modules`. When a commit has an npm job's `package.json`, a step that matches or couldn't be checked names the job: `Not replayed: <jobs>, because npm jobs can't run in the clone.` The step still matches when the other jobs gave everything it predicted. It couldn't be checked when a predicted test didn't fail in them, when the build should have failed but they all built, or when there were no other jobs. An unexpected test or build failure in the other jobs is still a mismatch. In a repository with only npm jobs, no step can be checked.
+
 **Riskiest cycles:** `--riskiest` adds up these points for each cycle and picks the highest totals. Between equal totals, the cycle with more changed lines goes first, then the earlier one.
 
 | Points | When the cycle | Shown as |
@@ -151,7 +157,7 @@ A cycle with only `docs` steps is never picked. The picks are a guess about wher
 
 **Saved matches:** each step that matches is saved as soon as it finishes, so a second run, or a run after Ctrl+C, replays only what's left. A saved match counts only for the same commit, the same `swift --version` output and the same text in `.nnci/nnci.json`, so any edit to that file replays every step again. A step that didn't match or couldn't be checked is never saved. When `swift --version` fails, nothing is saved or looked up. Pass `--ignore-saved` when a test might be unreliable, because a saved match hides a test that only sometimes passes; new matches are still saved. A match that can't be saved shows the warning `Couldn't save this result: <detail>` and the replay carries on.
 
-**Leaves behind:** `~/.nngit/replay-results.json` and an empty lock file beside it, `~/.nngit/replay-results.lock`. The results hold each match's commit SHA, Swift version, nnci config, failing tests with their messages, and the time it was saved. Matches more than 90 days old are dropped when a new one is saved. Both files can be deleted safely when no replay is running: the steps are only replayed again. Don't edit the results by hand.
+**Leaves behind:** `~/.nngit/replay-results.json` and an empty lock file beside it, `~/.nngit/replay-results.lock`. The results hold each match's commit SHA, Swift version, nnci config, failing tests with their messages, the npm jobs left out, and the time it was saved. Matches more than 90 days old are dropped when a new one is saved. Both files can be deleted safely when no replay is running: the steps are only replayed again. Don't edit the results by hand.
 
 The clone doesn't stay. It's a `nngit-replay-<process ID>` folder in the temporary directory, deleted at the end and after a failure or Ctrl+C. The build folders Xcode made for it in `~/Library/Developer/Xcode/DerivedData` are deleted with it, and other projects' folders are kept. If Xcode is set to a custom DerivedData location, they stay there. No clone is made when every chosen step has a saved match. Your files, branches and commits aren't touched.
 
@@ -164,7 +170,7 @@ The clone doesn't stay. It's a `nngit-replay-<process ID>` folder in the tempora
 | `matched (saved)`, `didn't build, as expected (saved)` | The step had that result in an earlier run, so it wasn't replayed. Its details come from that run. |
 | `no tests to run` | A `docs` step. |
 | `didn't match` | The build result differs from the trailers, a job's results can't be trusted (such as after a crash), or other tests failed than predicted. The compiler errors, the reason the results can't be checked, or the unexpected and missing failures are listed. |
-| `couldn't be checked` | None of the jobs' folders held a project at that commit, or a `break` step's trailers contradict its cycle. |
+| `couldn't be checked` | None of the jobs' folders held a project at that commit, the step needed an npm job that was left out, or a `break` step's trailers contradict its cycle. Predicted tests that an npm job may hold are listed under `Expected to fail, but couldn't be confirmed:`. |
 
 `Failed as predicted:` lists each predicted test that failed, with its `predicted:` reason and its `actual:` message. nngit doesn't judge whether they agree, so read them: a test that failed for another reason was a wrong prediction.
 
