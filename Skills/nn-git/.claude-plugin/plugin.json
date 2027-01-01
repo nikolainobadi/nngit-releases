@@ -1,7 +1,7 @@
 {
-  "version": "0.7.0",
+  "version": "0.8.0",
   "name": "nn-git",
-  "description": "Reference for running the nngit CLI, covering each command's arguments and flags, the questions it asks and the flags that answer them, what it changes in git and on GitHub, and when it stops. Use when running, choosing, or troubleshooting an nngit command.",
+  "description": "Reference for running the nngit CLI, covering each command's flags, the questions it asks, what it changes in git and on GitHub, and when it stops. Use when running, choosing, or troubleshooting an nngit command, or when the user asks what they got done or merged today, yesterday, or in recent days.",
   "author": {
     "name": "Nikolai Nobadi"
   }

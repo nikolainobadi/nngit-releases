@@ -1,6 +1,6 @@
 ---
 name: nn-git
-description: Reference for running the nngit CLI, covering each command's arguments and flags, the questions it asks and the flags that answer them, what it changes in git and on GitHub, and when it stops. Use when running, choosing, or troubleshooting an nngit command.
+description: Reference for running the nngit CLI, covering each command's flags, the questions it asks, what it changes in git and on GitHub, and when it stops. Use when running, choosing, or troubleshooting an nngit command, or when the user asks what they got done or merged today, yesterday, or in recent days.
 ---
 
 # nn-git
@@ -11,7 +11,7 @@ How to run `nngit`, a git helper that wraps branching, publishing, committing, a
 
 - **Install:** `brew install nikolainobadi/nn/nngit`. If `nngit` isn't on the path, stop and tell the user to install it. Don't install it yourself.
 - **Version:** `nngit --version`. `nngit <command> --help` is the final word on a command's flags.
-- **Where to run:** every command except `new-git`, `clear-context`, `auto-mode`, and `test-reader add`, `list` and `remove` works on the git repository that contains the current folder, and any folder inside its working tree (including a linked worktree) will do. `new-git` is the opposite: it must run in a folder that is not inside any repository. `clear-context` doesn't use git: it must run in a ShellBoss tab, from any folder. `auto-mode` and those three `test-reader` commands don't use git either, and run anywhere.
+- **Where to run:** every command except `new-git` and `recap` works on the git repository that contains the current folder, and any folder inside its working tree (including a linked worktree) will do. `new-git` is the opposite: it must run in a folder that is not inside any repository. `recap` runs from any folder, inside a repository or not, because it reads from GitHub.
 
 ## Flags every command shares
 
@@ -39,7 +39,7 @@ Some questions have no flag, so they always stop a run without a terminal: picki
 
 `--ignore-uncommitted` doesn't answer the existing-pull-request choice in `new-pr`.
 
-Without a terminal, nngit also never opens a browser and never moves the terminal to another folder; commands that would move it print `cd <path>` as the last line instead. `clear-context` is the exception: it types into the ShellBoss tab with or without a terminal.
+Without a terminal, nngit also never opens a browser and never moves the terminal to another folder; commands that would move it print `cd <path>` as the last line instead.
 
 ## Commands marked [in-progress]
 
@@ -59,8 +59,8 @@ These commands fetch every remote, with pruning, before deciding anything. A rep
 
 - **Follow-ups:** read the last lines of the output. They name what to run next, such as a `cd <path>` line, a `Restore with: git branch ...` line, or a `To redo: git reset ...` line.
 - **Failures:** most stops change nothing; each command's **Stops when** list says when a stop comes after something was already changed, and what is left behind.
-- **Exit codes:** a stop exits non-zero. `check-steps` also exits 1 when it finds a problem, and `replay-steps` when a step didn't match its prediction or couldn't be checked, both after printing the whole report. Some runs exit 0 even though part of the work didn't happen, so read the output: a cancel choice (`new-branch`, `new-commit`, `new-push`, `new-pr`), a `commit only` choice or a commit message turned down in `new-push` or `new-pr`, branches that `delete-branch` skipped or couldn't delete, files `stop-tracking` or `discard --select` couldn't change, a pull request that `new-pr` opened with only the commits because its text couldn't be written, and a GitHub step that `new-git` skipped or that failed, or a push that `new-git` or `new-remote` couldn't finish.
-- **Output:** every command prints plain text. None has a machine-readable format, except that `auto-mode` without an argument prints only `on` or `off`.
+- **Exit codes:** a stop exits non-zero. Some runs exit 0 even though part of the work didn't happen, so read the output: a cancel choice (`new-branch`, `new-commit`, `new-push`, `new-pr`), a `commit only` choice or a commit message turned down in `new-push` or `new-pr`, branches that `delete-branch` skipped or couldn't delete, files `stop-tracking` or `discard --select` couldn't change, a pull request that `new-pr` opened with only the commits because its text couldn't be written, a summary that `recap --summary` couldn't write, and a GitHub step that `new-git` skipped or that failed, or a push that `new-git` or `new-remote` couldn't finish.
+- **Output:** every command prints plain text. None has a machine-readable format.
 
 ## Commands
 
@@ -70,11 +70,9 @@ Read the reference for a command group completely before running any command in 
 | --- | --- | --- |
 | Branches and worktrees: create, switch, delete, and check out branches | `new-branch`, `switch-branch`, `delete-branch`, `new-worktree` | [references/branches.md](references/branches.md) |
 | Repositories, remotes, and pull requests: publish work to GitHub | `new-push`, `new-remote`, `new-pr`, `new-git` | [references/publishing.md](references/publishing.md) |
-| `undo` and uncommitted changes: discard, undo, untrack, commit, record a plan phase, and switch auto-mode | `discard`, `undo soft`, `undo hard`, `stop-tracking`, `new-commit`, `commit-step`, `start-phase`, `auto-mode` | [references/changes.md](references/changes.md) |
-| Reports: read-only summaries of commits, a check of a plan's step commits, and a replay of their tests | `activity`, `commit-summary`, `check-steps`, `replay-steps` | [references/reports.md](references/reports.md) |
-| `test-reader`: register the commands that read test files in other languages than Swift, and check what they read | `test-reader add`, `test-reader list`, `test-reader remove`, `test-reader check` | [references/test-readers.md](references/test-readers.md) |
-| The terminal tab: clear a Claude Code session's context and submit a prompt | `clear-context` | [references/terminal.md](references/terminal.md) |
+| `undo` and uncommitted changes: discard, undo, untrack, and commit | `discard`, `undo soft`, `undo hard`, `stop-tracking`, `new-commit` | [references/changes.md](references/changes.md) |
+| Reports: read-only summaries of a repository's commits, and of the pull requests the user merged across all their repositories | `activity`, `commit-summary`, `recap` | [references/reports.md](references/reports.md) |
 
-`references/changes.md` also describes `~/.nngit/config.json`, which `new-commit`, `new-push` and `new-pr` read, `~/.nngit/step-system.json`, which `auto-mode` reads and writes, and a repository's `.nngit/steps.json`, which `commit-step`, `check-steps`, `replay-steps`, `test-reader check` and `new-pr` read. Read the file's section before writing or changing it. `replay-steps` also keeps `~/.nngit/replay-results.json`, the steps that already matched; `references/reports.md` describes it, and it isn't edited by hand. The `test-reader` commands keep `~/.nngit/test-readers.json`, which `references/test-readers.md` describes.
+`references/changes.md` also describes `~/.nngit/config.json`, which `new-commit`, `new-push`, `new-pr` and `recap --summary` read, and `references/publishing.md` describes a repository's `.nngit/steps.json`, which `new-pr` reads. Read the file's section before writing or changing it.
 
 Paths in this skill resolve from the directory containing this file.

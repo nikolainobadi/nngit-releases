@@ -28,6 +28,14 @@ nngit activity --days 7 --verbose
 
 This shows a day-by-day breakdown of your commits and change activity, including days with no commits. Add `--everyone` to include all authors. Activity scores measure the size of changes, not their difficulty or quality.
 
+Sign in with `gh auth login` to see pull requests you opened that were merged over the last seven calendar days. You can run the recap from any directory.
+
+```sh
+nngit recap --days 7
+```
+
+The recap includes today and groups pull requests by GitHub repository with file and line totals. Run `nngit recap` for today or use `--yesterday` for yesterday only. Add `--summary` to get a summary from the same agent used by `new-commit`. If the agent is unavailable or fails, the recap still prints the pull requests and totals.
+
 Explore the available commands and their options:
 
 ```sh
@@ -55,14 +63,8 @@ Run repository commands from the repository you want to work in.
 | `nngit undo soft` | Undo commits while keeping their changes staged. |
 | `nngit undo hard` | Undo commits and throw away their changes. |
 | `nngit activity` | Summarize repository activity for today or a chosen number of days. |
-| `nngit commit-summary` | List commits on the current branch with file and line change counts and totals. Use `--base <ref>` to compare against a specific branch, tag, or commit; otherwise it uses the repository's default branch, preferring its remote reference. An explicit base is required on the default branch or when it cannot be determined. |
-| `nngit start-phase` | Record a plan phase's approved cycles in a local Git note before work begins. |
-| `nngit commit-step` | Commit one plan step with Git trailers that identify it. The command checks which files the step may include and uses nnci to verify build and test outcomes for steps other than docs. It stages every change, so review the working tree first. |
-| `nngit check-steps` | Verify step commits against the recorded cycles, even if the plan has since changed. Run the final check before squash-merging so the individual commits are still available. |
-| `nngit replay-steps` | Rebuild and test the branch's step commits with nnci in a temporary clone, then compare the results with their predictions. |
-| `nngit test-reader` | Register, list, and remove external test readers, or check what a reader finds in a test file. |
-| `nngit auto-mode` | View or change whether the guided workflow advances automatically between phases. |
-| `nngit clear-context` | Clear the Claude Code session in the current ShellBoss tab and optionally submit a follow-up prompt from a Claude Code hook. |
+| `nngit commit-summary` | List commits on the current branch with file and line change counts and totals. Use `--base <ref>` to compare against a specific branch, tag, or commit; otherwise it uses the repository's default branch, preferring its remote reference. An explicit base is required on the default branch or when it cannot be determined. In an interactive terminal, highlight a commit to see its full message and per-file changes. Press Enter or `q` to close the browser and print the list, or pass `--non-interactive` to print it directly. |
+| `nngit recap` | List your merged GitHub pull requests across repositories, with an optional AI summary. |
 
 `discard` and `undo hard` remove changes. Review each command's help before using them. Undo commands block pushed commits and commits authored by others unless you explicitly pass `--force`; `undo hard` also blocks uncommitted tracked changes and file collisions.
 
@@ -92,7 +94,7 @@ This also stages every change before committing.
 
 When you have uncommitted or untracked files, `new-push` and `new-pr` prompt you to choose what to do. You can commit everything with the same message generator as `new-commit`, then continue publishing or stop after the commit. Cancelling at commit-message approval restores your previous staging state when possible. In scripts, commit first or pass `--ignore-uncommitted` to leave local changes out. Use `--yes` when the push itself needs approval.
 
-For a new pull request, `new-pr` uses the agent configured for `new-commit` to draft a title and summary from the branch's commits, changed files, and filtered diff. You can review the draft, ask for another, or cancel before pushing. The pull request body lists the commit subjects below the summary. In scripts, use `--yes` to accept the first draft when available. Use `--skip-summary` to let GitHub CLI fill in the title and body from the commits, as it also does when the agent is unavailable or the initial draft fails.
+For a new pull request, `new-pr` uses the agent configured for `new-commit` to draft a title and summary from the branch's commits, changed files, and filtered diff. You can review the draft, ask for another, or cancel before pushing. The pull request body lists the commit subjects below the summary. In scripts, use `--yes` to accept the first draft when available. Use `--skip-summary` to let GitHub CLI fill in the title and body from the commits, as it also does when the agent is unavailable or the initial draft fails. If you use `paths` rules in the repository’s `.nngit/steps.json` to identify tests, keep them. `new-pr` uses them to exclude test files from the diff it sends to the agent.
 
 ## Claude Code integration
 
@@ -103,16 +105,6 @@ claude plugin install nn-git@nn-skills-marketplace
 ```
 
 Use `/nn-git:new-branch [name or description]` to create a branch through nngit. With no argument, the shortcut derives a name from the work under discussion, asking for one if there is no context. If the default branch has unpushed commits, it asks whether to move them onto the new branch, push them first, or cancel.
-
-For guided development, install `nn-agent-steps` from the private skills marketplace alongside `nn-git`. Use `step-plan` to prepare cycles for approval and `step-phase` to carry out one phase at a time, committing each step separately and verifying the commits against the recorded plan.
-
-To build and test step commits, install nnci with `brew install nikolainobadi/nn/nnci`. Run `nnci init` from the repository root to configure test jobs. Commit the resulting `.nnci/nnci.json` before starting a guided phase that runs tests. If you previously used `swiftPackages` in `.nngit/steps.json` or relied on the root Swift package fallback, configure those packages as nnci jobs. Keep any `paths` rules in `.nngit/steps.json` for classifying changed files.
-
-`commit-step` and `check-steps` use test readers to inspect tests and `PREDICT-FAIL` comments. Swift has a built-in reader. For other languages, classify the files as `test` and map their paths to a reader with `testReaders` rules in `.nngit/steps.json`. After installing the reader, register its command on each machine with `nngit test-reader add <name> --command <command>`. From the repository, use `nngit test-reader check <file>` to see which tests and prediction comments it detects.
-
-The guided workflow pauses for review after each phase by default. In a ShellBoss tab running Claude Code, `nngit auto-mode on` lets it clear the session and start the next phase when checks pass and another phase is ready. This setting applies across repositories and tabs. Run `nngit auto-mode off` to restore the review pause.
-
-From a feature branch with step commits, run `nngit replay-steps` to check the whole branch before squash-merging. Pass commit SHAs, `--phase <number>`, or `--cycle <phase>.<cycle>` to focus the check, or use `--riskiest <count>` to prioritize cycles. Replay uses the repository's current `.nnci/nnci.json`, even for older commits, and reuses matching results for the same commit, Swift version, and configuration file contents. Add `--ignore-saved` to rerun the selected steps. Replay reports skipped npm jobs and marks a step as unchecked when it needs a skipped job to verify the predicted outcome.
 
 ## Releases
 

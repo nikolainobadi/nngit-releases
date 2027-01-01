@@ -2,7 +2,7 @@
 
 These commands create repositories and remotes, publish branches, and open pull requests. GitHub work goes through the `gh` CLI, which must be installed and logged in for `new-remote`, `new-pr`, and the GitHub half of `new-git`.
 
-Contents: new-push · new-remote · new-pr · new-git
+Contents: new-push · new-remote · new-pr · .nngit/steps.json · new-git
 
 `new-push`, `new-remote`, and `new-pr` run from any folder inside the repository's working tree. `new-git` runs in a folder that isn't inside a repository.
 
@@ -123,7 +123,7 @@ Opens a pull request for the current branch, publishing it first if it isn't on 
 
 **The written text:**
 - **The agent** is the command `new-commit` uses, `codex exec` by default.
-- **It reads** the subjects of the branch's commits (merge commits left out), the list of changed files with how many lines changed in each, and the diff against the base. The diff leaves out tests, lock files, and files `.gitattributes` marks `linguist-generated`. A file that a path rule in the repository's `.nngit/steps.json` matches is a test only when the rule says so. A diff still over 400,000 bytes isn't sent, only the commits and the file list.
+- **It reads** the subjects of the branch's commits (merge commits left out), the list of changed files with how many lines changed in each, and the diff against the base. The diff leaves out tests, lock files, and files `.gitattributes` marks `linguist-generated`. A file that a path rule in the repository's `.nngit/steps.json` matches is a test only when the rule says so (see below). A diff still over 400,000 bytes isn't sent, only the commits and the file list.
 - **It writes** a title and a summary. It's asked for a title under 70 characters, and a summary of at most 6 bullets and 150 words. No flag changes that.
 - **nngit adds** the commit subjects below the summary, folded under a line such as `3 commits`.
 - **Before anything is pushed,** it shows the text and asks. Declining offers another text, written to differ from the ones turned down, or cancel.
@@ -169,6 +169,30 @@ Stops when:
 - creating the pull request fails after the push: the push stays, and running `nngit new-pr` again opens the pull request without pushing again
 - anything fails after it made a commit: the commit stays, the message says what failed, and running `nngit new-pr` again is safe
 <!-- /command:new-pr -->
+
+## .nngit/steps.json
+
+`new-pr` reads this file from the root of the repository, not the home folder. It's optional. Its path rules decide which files count as tests, and tests are left out of the diff the agent summarizes. When the file can't be read, isn't valid JSON, or has a rule without a `glob` or a known `kind`, all its rules are skipped without a message, and the command carries on.
+
+```json
+{
+  "paths": [
+    { "glob": "functions/checks/**", "kind": "test" },
+    { "glob": "Sources/*Testing/**", "kind": "test" },
+    { "glob": "spec/**", "kind": "docs" }
+  ]
+}
+```
+
+| Key | Shape | Effect |
+| --- | --- | --- |
+| `paths` | array of `{ "glob", "kind" }` | Rules checked in order. The first rule whose glob matches a file sets its kind. Optional. |
+| `paths[].glob` | string | A path from the repository root. `*` matches any part of one folder or file name, `**` matches any number of folders (including none), and anything else matches literally. The glob must match the whole path. |
+| `paths[].kind` | `production`, `test`, `flow`, `docs`, `build`, or `config` | `test` leaves the file out of the diff. Every other kind means it isn't a test. |
+
+Other keys are ignored. Lock files and files marked `linguist-generated` are left out whatever a rule says.
+
+**Without a matching rule,** a file is a test when it's in a folder whose name ends in `Tests`, in a `test`, `tests`, `__tests__` or `spec` folder, or when its name contains `.test.` or `.spec.`. A `Tests` folder doesn't make a test of `Package.swift`, a file inside a `*.xcodeproj` folder, or an `.md` file inside a `Flows` folder.
 
 <!-- command:new-git -->
 ## new-git
